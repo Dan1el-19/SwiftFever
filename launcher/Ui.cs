@@ -312,6 +312,7 @@ namespace MPFever
         readonly bool elevated;
         string value = "—", detail = "";
         Color dot = Theme.Faint, valueColor = Theme.Text;
+        public string TitleText => title; public string ValueText => value; public string DetailText => detail; public Color DotColor => dot; public Color ValueColor => valueColor;
         readonly Font titleFont = Theme.Ui(8.75f), valueFont = Theme.Semibold(17f), detailFont = Theme.Ui(8.5f);
 
         public StatTile(string title, bool elevated = false)
@@ -364,6 +365,7 @@ namespace MPFever
         readonly string subtitle, version;
         readonly Control tool;
         string role = ""; Color roleColor = Theme.Faint;
+        public string RoleText => role; public Color RoleColor => roleColor;
         readonly Font titleFont = Theme.Semibold(16f), subFont = Theme.Ui(9f), badgeFont = Theme.Semibold(8f);
 
         public HeaderBar(string subtitle, string version, Control tool = null)

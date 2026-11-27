@@ -763,6 +763,7 @@ namespace MPFever
             Controls.Add(header);
 
             UpdateDashboard();
+            AttachSwiftWpf(showLeft);
         }
 
         /// <summary>(0.7.13, asked by the user 2026-11-09) Whether the window shows the old « Connection » card (name, host address,
@@ -941,6 +942,7 @@ namespace MPFever
                 logLines -= 1000;
             }
             Theme.ScrollToEnd(logBox);
+            AppendSwiftWpfLog(l, level);
         }
 
         /// <summary>The tiles, header badge and help text, from the session state (every 500 ms).</summary>
@@ -1037,6 +1039,7 @@ namespace MPFever
 
             string g = gameDir ?? "";
             if (gameLabel.Text != g) gameLabel.Text = g;
+            SyncSwiftWpf();
         }
 
         string PlayerName() => string.IsNullOrWhiteSpace(nameBox.Text) ? "Player" : nameBox.Text.Trim();
@@ -1381,6 +1384,7 @@ namespace MPFever
             if (speedLabel != null) speedLabel.Visible = speed;
             pauseBtn.Visible = x1Btn.Visible = x2Btn.Visible = x4Btn.Visible = speed;
             header?.PerformLayout();
+            SyncSwiftWpf();
         }
 
         /// <summary>(0.8.8, #294) MPFever.exe started without its files (no mod folder beside it, no copy of the mod in the game):
@@ -3697,6 +3701,7 @@ namespace MPFever
             if (startBtn.Visible != startVis) { startBtn.Visible = startVis; header?.PerformLayout(); }
             pauseBtn.Enabled = x1Btn.Enabled = x2Btn.Enabled = x4Btn.Enabled = started;
             detBtn.Enabled = true;
+            SyncSwiftWpf();
         }
 
         // ---------------------------------------------------------------- sessions

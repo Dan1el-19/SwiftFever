@@ -27,11 +27,19 @@
     <Reference Include="System.Security" />
     <Reference Include="System.IO.Compression" />
     <Reference Include="System.IO.Compression.FileSystem" />
+    <!-- SwiftFever isolated WPF UI layer (built-in .NET Framework 4.8 assemblies, 0 extra files in release zip) -->
+    <Reference Include="PresentationCore" />
+    <Reference Include="PresentationFramework" />
+    <Reference Include="WindowsBase" />
+    <Reference Include="System.Xaml" />
+    <Reference Include="WindowsFormsIntegration" />
   </ItemGroup>
   <ItemGroup>
     <!-- texts of the other languages (French and English are in the code), keyed by the English text -->
     <EmbeddedResource Include="lang.json" LogicalName="lang.json" />
     <!-- (0.7.0) the game options of the feature modules, for the dedicated server's settings window (tools/gen_gameopts.py) -->
     <EmbeddedResource Include="gameopts.json" LogicalName="gameopts.json" />
+    <!-- SwiftFever WPF Midnight Cobalt Bento dashboard layout -->
+    <EmbeddedResource Include="SwiftUi\SwiftDashboard.xaml" LogicalName="SwiftDashboard.xaml" />
   </ItemGroup>
 </Project>
