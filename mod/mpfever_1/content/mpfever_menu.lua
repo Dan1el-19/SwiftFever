@@ -35,9 +35,10 @@ local function loadLang()
 	LANG = t
 end
 loadLang()
+local SF = (function() local ok, m = pcall(ug_require or require, "mpfever_1::/mpfever_swiftfever.lua"); return (ok and type(m) == "table" and m.enabled and m.enabled()) and m or nil end)()
 local function T(fr, en)
-	if LANGCODE == "fr" then return fr end
-	return LANG[en] or en
+	local s = LANGCODE == "fr" and fr or (LANG[en] or en)
+	return (SF and SF.rebrand) and SF.rebrand(s) or s
 end
 
 local function log(msg)
@@ -2340,7 +2341,7 @@ local function setup()
 		local content = menuUi.makeTabAnalogue(header, {
 			box(V, body, nil, { size = { PAGE_W, PAGE_H }, padding = { 8, 8, 8, 8 } }),
 		})
-		return menuUi.makePage(pp.commonParams, "MPFever – " .. T("Multijoueur", "Multiplayer"), pp.back,
+		return menuUi.makePage(pp.commonParams, (SF and SF.BRAND or "MPFever") .. " – " .. T("Multijoueur", "Multiplayer"), pp.back,
 			menuUi.makeMainOuterCard(true, { content }), {})
 	end)
 
@@ -2509,7 +2510,7 @@ local function setup()
 			mainParams.params.startWithReleaseNotes = false
 		end
 		local card = menuUi.CardButton{
-			bottomComponent = menuUi.makeCardLabelBottomComponent(T("Multijoueur", "Multiplayer"), "MPFever", nil, nil, true),
+			bottomComponent = menuUi.makeCardLabelBottomComponent(T("Multijoueur", "Multiplayer"), SF and SF.BRAND or "MPFever", nil, nil, true),
 			onClick = open,
 			tooltip = T("Jouer à plusieurs : héberger une partie ou en rejoindre une", "Play together: host a game or join one"),
 			images = CARD_IMAGES,

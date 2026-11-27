@@ -115,8 +115,8 @@ function C.loadLang()
 end
 C.loadLang()
 function C.T(fr, en)
-	if C.LANGCODE == "fr" then return fr end
-	return C.LANG[en] or en
+	local s = C.LANGCODE == "fr" and fr or (C.LANG[en] or en)
+	return C.rebrand and C.rebrand(s) or s
 end
 -- a text with %s, each taking the next value (put in with gsub: a value may contain % itself; before 0.5.0 every %s took the
 -- first one: « 100000 sent to 100000 »)
@@ -125,6 +125,7 @@ function C.Tf(fr, en, ...)
 	local s = C.T(fr, en):gsub("%%s", function() i = i + 1; return tostring(values[i] == nil and values[1] or values[i]) end)
 	return s
 end
+pcall(function() local sf = (ug_require or require)("mpfever_1::/mpfever_swiftfever.lua"); if sf and sf.rebrand then C.rebrand = sf.rebrand end end)
 
 -- (0.7.13, #148: 27 of 154 purchases of a 0.7.9 session, 29 of #170's in 0.7.12, "result after 10 step(s): nothing created",
 -- taken for an MPFever fault. The engine refused them on every game alike: the buying company had less money than the price

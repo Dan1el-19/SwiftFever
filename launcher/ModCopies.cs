@@ -158,7 +158,7 @@ namespace MPFever
             {
                 var text = F("Une autre copie du mod MPFever se trouve dans les dossiers du jeu :\n\n{0}\n\nLe jeu la prend à la place de celle de ce MPFever : vos parties se désynchroniseraient sans cesse (issue #136).\n\nLa déplacer hors du jeu, dans le dossier old-mod-copies de MPFever ?",
                     "Another copy of MPFever's mod is in the game's folders:\n\n{0}\n\nThe game takes it in place of this MPFever's: your games would desync again and again (issue #136).\n\nMove it out of the game, into MPFever's old-mod-copies folder?", string.Join("\n", list));
-                move = MessageBox.Show(this, text, "MPFever", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes;
+                move = MessageBox.Show(this, text, ForkBrand.AppName, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes;
             }
             if (!move) { Log.Warn(T("Copie du mod laissée en place : les parties risquent de se désynchroniser.", "Copy of the mod left in place: the games may desync.")); return; }
             foreach (var c in list)

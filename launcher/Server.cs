@@ -1285,12 +1285,12 @@ namespace MPFever
             restartBtn.Click += (s, e) =>
             {
                 if (MessageBox.Show(this, T("Redémarrer le monde maintenant ? Il est sauvegardé d'abord, les joueurs sont reconnectés automatiquement.", "Restart the world now? It is saved first, the players are reconnected automatically."),
-                    "MPFever", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes) ServerCommand("restart");
+                    ForkBrand.AppName, MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes) ServerCommand("restart");
             };
             stopBtn.Click += (s, e) =>
             {
                 if (MessageBox.Show(this, T("Arrêter le serveur ? Le monde est sauvegardé d'abord, puis la fenêtre attend un nouveau démarrage.", "Stop the server? The world is saved first, then the window waits for a new start."),
-                    "MPFever", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes) ServerCommand("stop");
+                    ForkBrand.AppName, MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes) ServerCommand("stop");
             };
             // (0.7.0) the settings window (ServerSettingsDialog) instead of the file in Notepad; MPFEVER_SERVERNOTEPAD=1: the file
             settingsBtn.Click += (s, e) =>
