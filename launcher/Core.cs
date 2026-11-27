@@ -42,12 +42,14 @@ namespace MPFever
         /// <summary>Raised after the language changed (on the thread that changed it).</summary>
         public static event Action Changed;
 
+        /// <summary>Optional display-text transform applied after translation (e.g. fork branding).</summary>
+        public static Func<string, string> PostProcess;
+
         public static string T(string fr, string en)
         {
             var c = Code;
-            if (c == "fr") return fr;
-            if (c == "en") return en;
-            return table.TryGetValue(en, out var v) ? v : en;
+            var s = c == "fr" ? fr : c == "en" ? en : (table.TryGetValue(en, out var v) ? v : en);
+            return PostProcess != null ? PostProcess(s) : s;
         }
 
         /// <summary>T with {0} {1}... placeholders.</summary>

@@ -71,7 +71,7 @@ namespace MPFever
             var sb = new System.Text.StringBuilder();
             // (0.8.0: and the store of the copy, Steam, GOG or Epic)
             var plat = GameInstall.PlatformOf(gameDir);
-            sb.AppendLine("MPFever " + Version + ", game build " + Reporter.GameBuild(gameDir) + (plat != "" ? " (" + plat + ")" : ""));
+            sb.AppendLine(ForkBrand.AppName + " " + Version + ", game build " + Reporter.GameBuild(gameDir) + (plat != "" ? " (" + plat + ")" : ""));
             // (after the game closed: the session it left then, see LeaveOnGameExit)
             sb.AppendLine(leftSession ?? SessionLines(false));
             sb.AppendLine("Settings changed: " + Options.Changed() + (GameInstall.DiagOn() ? "; DIAGNOSTIC BUILD (free-id log, state dumps)" : ""));
@@ -133,7 +133,7 @@ namespace MPFever
                     catch (Exception e) { Log.W("report trim: " + e.Message); }
                 long size = new FileInfo(zip).Length;
                 Log.Ok(F("Rapport de problème : {0} ({1:0.0} Mo)", "Problem report: {0} ({1:0.0} MB)", zip, size / 1048576.0));
-                var title = (crashed ? "Crash" : "Problem") + " (MPFever " + Version + ", " + (ReportCompanyMode() == "separate" ? "separate companies" : "shared company") + ")";
+                var title = (crashed ? "Crash" : "Problem") + " (" + ForkBrand.AppName + " " + Version + ", " + (ReportCompanyMode() == "separate" ? "separate companies" : "shared company") + ")";
                 if (ReportUploadOn())
                 {
                     ReportAnswer(T("Envoi du rapport...", "Sending the report..."));

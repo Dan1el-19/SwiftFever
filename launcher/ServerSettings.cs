@@ -105,7 +105,7 @@ namespace MPFever
             catch (Exception e) { Config = new ServerConfig(); Log.W(ServerConfig.FileName + ": " + e.Message); }
 
             var S = (Func<int, int>)Theme.S;
-            Text = "MPFever – " + T("Réglages du serveur", "Server settings");
+            Text = ForkBrand.AppName + " – " + T("Réglages du serveur", "Server settings");
             FormBorderStyle = FormBorderStyle.Sizable;
             MaximizeBox = true; MinimizeBox = false;
             ShowInTaskbar = false;
@@ -1014,7 +1014,7 @@ namespace MPFever
         {
             var c = Config;
             if (c.WatchdogSeconds > 0 && c.WatchdogSeconds < 30) c.WatchdogSeconds = 30;
-            if (string.IsNullOrWhiteSpace(c.Name)) c.Name = "MPFever Server";
+            if (string.IsNullOrWhiteSpace(c.Name)) c.Name = ForkBrand.AppName + " Server";
             if (c.Name.Length > 40) c.Name = c.Name.Substring(0, 40);
             c.GameOptions = GameOpts.Canon(c.GameOptions ?? "");
             try
@@ -1026,7 +1026,7 @@ namespace MPFever
             }
             catch (Exception e)
             {
-                MessageBox.Show(this, T("Impossible d'enregistrer les paramètres : ", "Cannot save the settings: ") + e.Message, "MPFever", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(this, T("Impossible d'enregistrer les paramètres : ", "Cannot save the settings: ") + e.Message, ForkBrand.AppName, MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return false;
             }
         }

@@ -74,7 +74,7 @@ namespace MPFever
             {
                 if (addressBox.Text.Trim() == "" || keyBox.Text.Trim() == "")
                 {
-                    MessageBox.Show(this, T("Pour reprendre, indiquez l'adresse du relais et la clé de sauvegarde.", "To resume, enter the relay address and the save key."), "MPFever", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    MessageBox.Show(this, T("Pour reprendre, indiquez l'adresse du relais et la clé de sauvegarde.", "To resume, enter the relay address and the save key."), ForkBrand.AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return;
                 }
                 Save(); ResumeAsked = true; DialogResult = DialogResult.OK; Close();

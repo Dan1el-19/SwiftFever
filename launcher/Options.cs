@@ -297,7 +297,7 @@ namespace MPFever
                     pick.Click += (s, e) =>
                     {
                         if (MainForm.ChooseCopy(GameInstall.AllCopies(), this) != null)
-                            MessageBox.Show(this, T("Pris en compte au prochain démarrage de MPFever.", "Taken into account the next time MPFever starts."), "MPFever");
+                            MessageBox.Show(this, T("Pris en compte au prochain démarrage de MPFever.", "Taken into account the next time MPFever starts."), ForkBrand.AppName);
                     };
                     list.Controls.Add(pick);
                 }

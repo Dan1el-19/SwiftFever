@@ -552,7 +552,7 @@ namespace MPFever
             left = new List<string>();
             Directory.CreateDirectory(ReportsDir);
             var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
-            var zip = FreeName(Path.Combine(ReportsDir, "MPFever-report-" + stamp + ".zip"));
+            var zip = FreeName(Path.Combine(ReportsDir, ForkBrand.AppName + "-report-" + stamp + ".zip"));
             var files = new List<Entry>();
             var privLeft = new List<string>();
             void Add(string path, string name)
@@ -814,7 +814,7 @@ namespace MPFever
             sb.AppendLine("### What happened");
             if (sent)
             {
-                sb.AppendLine(crashed ? "The game crashed." : "A player sent this report from MPFever.");
+                sb.AppendLine(crashed ? "The game crashed." : "A player sent this report from " + ForkBrand.AppName + ".");
                 sb.AppendLine("At " + DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + " (the player's clock). What they were doing can be added in a comment.");
             }
             else
@@ -832,7 +832,7 @@ namespace MPFever
                 if (link != null)
                     sb.AppendLine("**Every player's logs:** " + link + others);
                 else if (zipSize <= AttachLimit)
-                    sb.AppendLine("**Drag `" + zipName + "` here** (MPFever just showed it in the Explorer, in its `reports` folder)." + (others != "" ? others : " The other players can send theirs with the same button."));
+                    sb.AppendLine("**Drag `" + zipName + "` here** (" + ForkBrand.AppName + " just showed it in the Explorer, in its `reports` folder)." + (others != "" ? others : " The other players can send theirs with the same button."));
                 else
                     sb.AppendLine("`" + zipName + "` is " + (zipSize >> 20) + " MB, over GitHub's 25 MB: link to it on Google Drive, Dropbox or WeTransfer.");
                 sb.AppendLine("The savegame helps a lot too (over 25 MB: a link).");

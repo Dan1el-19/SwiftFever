@@ -6599,7 +6599,7 @@ local function installSession(react, builtin)
 				builtin.Button { meta = { class = "secondary" }, content = text(T("Agrandir", "Expand")), onClick = toggle },
 			}
 			return builtin.Window {
-				title = "MPFever",
+				title = U.brandName or "MPFever",
 				id = "window.mpfever.session",
 				initialX = 0.98,
 				initialY = 0.12,
@@ -6669,7 +6669,7 @@ local function installSession(react, builtin)
 		rows[#rows + 1] = builtin.Button { meta = { class = "secondary" }, content = text(U.reportLabel()), onClick = requestReport }
 		if U.reportMsg and U.reportAsked and os.time() - U.reportAsked <= 120 then rows[#rows + 1] = muted(U.reportMsg) end
 		return builtin.Window {
-			title = "MPFever – " .. T("Multijoueur", "Multiplayer"),
+			title = (U.brandName or "MPFever") .. " – " .. T("Multijoueur", "Multiplayer"),
 			id = "window.mpfever.session",
 			initialX = 0.85,
 			initialY = 0.3,
@@ -6754,7 +6754,7 @@ local function installSession(react, builtin)
 			builtin.Button { meta = { class = "primary" }, content = text(T("Envoyer", "Send")), onClick = function() send(draft:old()) end },
 		}
 		return builtin.Window {
-			title = "MPFever – " .. T("Discussion", "Chat"),
+			title = (U.brandName or "MPFever") .. " – " .. T("Discussion", "Chat"),
 			id = "window.mpfever.chat",
 			initialX = 0.02,
 			initialY = 0.45,
@@ -6777,12 +6777,13 @@ local function installSession(react, builtin)
 			end
 		end, 0.5)
 		local rows = {
-			row { icon(ICON_CHAT, 22), coloredText("  MPFever – " .. T("Discussion", "Chat"), color("NeutralLight")) },
+			row { icon(ICON_CHAT, 22), coloredText("  " .. (U.brandName or "MPFever") .. " – " .. T("Discussion", "Chat"), color("NeutralLight")) },
 		}
 		for _, m in ipairs(U.toastItems or {}) do
 			local t = m.text
 			if ulen(t) > 70 then t = usub(t, 68) .. "…" end
-			rows[#rows + 1] = row { coloredText(m.name .. ":  ", nameColor(m.name)), text(t) }
+			local nm = (m.name == "MPFever" and U.brandName) or m.name
+			rows[#rows + 1] = row { coloredText(nm .. ":  ", nameColor(nm)), text(t) }
 		end
 		-- (where to answer: the bar's icon opens the window, its Chat tab; else the pause menu's chat card)
 		if U.newWindow and U.barOn then

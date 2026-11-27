@@ -21,6 +21,7 @@ namespace MPFever
         [STAThread]
         static int Main(string[] args)
         {
+            L.PostProcess = ForkBrand.Rebrand;
             // --updated: started by the previous MPFever.exe right after it installed an update
             bool updated = args.Contains("--updated");
             args = args.Where(a => a != "--updated").ToArray();
@@ -1049,7 +1050,7 @@ namespace MPFever
         {
             if (running) { Log.Warn(T("Une session est déjà en cours : relancer MPFever pour en ouvrir une autre.", "A session is already running: restart MPFever to open another one.")); return; }
             try { a(); running = true; hostBtn.Enabled = joinBtn.Enabled = localBtn.Enabled = false; }
-            catch (Exception e) { Log.Err(T("Erreur : ", "Error: ") + e.Message); MessageBox.Show(this, e.Message, "MPFever", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+            catch (Exception e) { Log.Err(T("Erreur : ", "Error: ") + e.Message); MessageBox.Show(this, e.Message, ForkBrand.AppName, MessageBoxButtons.OK, MessageBoxIcon.Error); }
         }
 
         /// <summary>Before the game starts: a newer MPFever on GitHub (github.com/dkdknight/MPFever/releases) is offered
@@ -1091,7 +1092,7 @@ namespace MPFever
                         {
                             Log.Err(e.Message);
                             MessageBox.Show(this, F("MPFever {0} est installé mais n'a pas pu être relancé : {1}\nRelancez MPFever.", "MPFever {0} is installed but could not be restarted: {1}\nPlease start MPFever again.", u.Version, e.Message),
-                                "MPFever", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                                ForkBrand.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
                         }
                         Close();
                         return;
@@ -1164,7 +1165,7 @@ namespace MPFever
                 try { WindowState = FormWindowState.Normal; Activate(); } catch { }
                 var answer = MessageBox.Show(this, T("Transport Fever 3 s'est arrêté brutalement.\n\nPréparer un rapport de problème ? MPFever rassemble les journaux dans un fichier zip et ouvre la page d'une nouvelle issue GitHub, où il suffit de glisser ce fichier.",
                     "Transport Fever 3 crashed.\n\nPrepare a problem report? MPFever puts the logs into a zip file and opens a new GitHub issue, where you just drag that file."),
-                    "MPFever", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+                    ForkBrand.AppName, MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
                 if (answer == DialogResult.Yes) Report(true);
             }
             var u = pendingUpdate;
@@ -1402,7 +1403,7 @@ namespace MPFever
                     + T("Libérez de la place sur le disque du jeu (ou vérifiez que rien ne bloque ce dossier), puis relancez MPFever.",
                         "Free some space on the game's disk (or check that nothing blocks that folder), then start MPFever again.");
                 Log.Err(why);
-                try { MessageBox.Show(this, why, "MPFever", MessageBoxButtons.OK, MessageBoxIcon.Warning); } catch { }
+                try { MessageBox.Show(this, why, ForkBrand.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning); } catch { }
                 return true;
             }
             bool reachable = true;
@@ -1411,7 +1412,7 @@ namespace MPFever
             var text = T("Il manque des fichiers de MPFever (le dossier « mod » à côté de MPFever.exe) : le jeu ne trouverait pas MPFever et se fermerait aussitôt. Décompressez toute l'archive de MPFever dans un nouveau dossier, vérifiez que votre antivirus n'a rien retiré (winhttp.dll), puis lancez MPFever.exe depuis ce dossier.",
                          "Some of MPFever's files are missing (the « mod » folder beside MPFever.exe): the game would not find MPFever and would close at once. Extract the whole MPFever archive into a new folder, check that your antivirus removed nothing (winhttp.dll), then start MPFever.exe from that folder.");
             Log.Err(text);
-            try { MessageBox.Show(this, text, "MPFever", MessageBoxButtons.OK, MessageBoxIcon.Warning); } catch { }
+            try { MessageBox.Show(this, text, ForkBrand.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning); } catch { }
             return true;
         }
 
@@ -1563,7 +1564,7 @@ namespace MPFever
             if (ServerMode) return;
             MessageBox.Show(this, T("Le fichier winhttp.dll de MPFever manque à côté de MPFever.exe : MPFever a été copié sans les autres fichiers de l'archive.\n\nSans lui, le module natif du jeu reste ancien ou absent, et les parties avec les autres joueurs se resynchronisent sans cesse (mesure « ages »).\n\nFermez MPFever, extrayez toute l'archive MPFever-x.y.z.zip (tous ses fichiers) dans le même dossier, puis relancez-le.",
                                     "MPFever's file winhttp.dll is missing next to MPFever.exe: MPFever was copied without the other files of the archive.\n\nWithout it, the game's native module stays an old one or missing, and the sessions with the other players resynchronise again and again (the \"ages\" measure).\n\nClose MPFever, extract the whole archive MPFever-x.y.z.zip (all its files) into the same folder, then start it again."),
-                            "MPFever", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                            ForkBrand.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
 
         /// <summary>(0.8.16, #385) The game's native module could not be updated: Transport Fever 3 was still open (an update of
@@ -1578,7 +1579,7 @@ namespace MPFever
             if (ServerMode || gameDir == null) return;
             while (MessageBox.Show(this, T("MPFever vient d'être mis à jour, mais Transport Fever 3 est encore ouvert : son module natif (winhttp.dll) n'a pas pu être remplacé.\n\nAvec l'ancien module, votre jeu va dériver de celui des autres joueurs.\n\nFermez complètement Transport Fever 3, puis cliquez sur « Réessayer ».",
                                            "MPFever was just updated, but Transport Fever 3 is still open: its native module (winhttp.dll) could not be replaced.\n\nWith the old module, your game will drift from the other players'.\n\nClose Transport Fever 3 completely, then click « Retry »."),
-                                   "MPFever", MessageBoxButtons.RetryCancel, MessageBoxIcon.Warning) == DialogResult.Retry)
+                                   ForkBrand.AppName, MessageBoxButtons.RetryCancel, MessageBoxIcon.Warning) == DialogResult.Retry)
             {
                 GameInstall.InstallNative(gameDir);
                 if (GameInstall.NativeStatus != "busy") { Log.Ok(T("Module natif mis à jour.", "Native module updated.")); return; }
@@ -1596,7 +1597,7 @@ namespace MPFever
             Log.Err(T("Le contrôle intelligent des applications de Windows bloque MPFever (erreur 0xc0e90002 du jeu) : désactivez-le dans Sécurité Windows > Contrôle des applications et du navigateur.",
                       "Windows' Smart App Control blocks MPFever (the game's error 0xc0e90002): turn it off in Windows Security > App & browser control."));
             if (ServerMode) return;
-            if (MessageBox.Show(this, text, "MPFever", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+            if (MessageBox.Show(this, text, ForkBrand.AppName, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
             try { Process.Start(new ProcessStartInfo("windowsdefender://appbrowser") { UseShellExecute = true }); }
             catch (Exception e) { Log.W("Windows Security: " + e.Message); }
         }
@@ -1605,7 +1606,7 @@ namespace MPFever
         /// null when cancelled.</summary>
         internal static string ChooseCopy(List<string> copies, IWin32Window owner)
         {
-            using (var f = new Form { Text = "MPFever", FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false,
+            using (var f = new Form { Text = ForkBrand.AppName, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false,
                 StartPosition = FormStartPosition.CenterScreen, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(16) })
             {
                 var panel = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, Dock = DockStyle.Fill, WrapContents = false };
@@ -1642,7 +1643,7 @@ namespace MPFever
             if (Environment.GetEnvironmentVariable("MPFEVER_GOG") == "0") return null;
             var answer = MessageBox.Show(this, T("Transport Fever 3 est introuvable dans Steam et GOG.\n\nSi le jeu est installé ailleurs, montrez à MPFever le fichier TransportFever3.exe de son dossier. Choisir ce fichier maintenant ?",
                                                  "Transport Fever 3 was not found in Steam or GOG.\n\nIf the game is installed elsewhere, show MPFever the TransportFever3.exe file of its folder. Choose that file now?"),
-                                         "MPFever", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                                         ForkBrand.AppName, MessageBoxButtons.YesNo, MessageBoxIcon.Question);
             if (answer != DialogResult.Yes) return null;
             using (var dlg = new OpenFileDialog { Title = T("Choisissez TransportFever3.exe", "Choose TransportFever3.exe"), Filter = "TransportFever3.exe|TransportFever3.exe", CheckFileExists = true })
             {
@@ -1689,7 +1690,7 @@ namespace MPFever
                 // (the window once per version of MPFever: a player may keep it for other games)
                 if (LoadSettings().TryGetValue("tpf3mpWarned", out var v) && v == Version) return;
                 SaveSetting("tpf3mpWarned", Version);
-                try { BeginInvoke((Action)(() => MessageBox.Show(this, text, "MPFever", MessageBoxButtons.OK, MessageBoxIcon.Warning))); } catch { }
+                try { BeginInvoke((Action)(() => MessageBox.Show(this, text, ForkBrand.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning))); } catch { }
             }) { IsBackground = true, Name = "Incompatible mods" }.Start();
         }
 
@@ -6383,7 +6384,7 @@ namespace MPFever
         {
             if (autotest || ServerMode || diskFullShown) return;
             diskFullShown = true;
-            try { BeginInvoke((Action)(() => { try { MessageBox.Show(this, text, "MPFever", MessageBoxButtons.OK, MessageBoxIcon.Warning); } catch { } })); } catch { }
+            try { BeginInvoke((Action)(() => { try { MessageBox.Show(this, text, ForkBrand.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning); } catch { } })); } catch { }
         }
 
         /// <summary>(the host) The game every player loads now: the base of the next resynchronisation's differences.</summary>

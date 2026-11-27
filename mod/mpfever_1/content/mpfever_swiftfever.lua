@@ -4,13 +4,43 @@
 -- MPFEVER_CHATTOAST=1 re-enables the floating top-left chat toast window.
 
 local SF = {}
+local BS = string.char(92)
 
 SF.BRAND = "SwiftFever"
-SF.SUBTITLE = "Performance-optimized MPFever"
+SF.SUBTITLE = "Performance-optimized multiplayer"
 SF.CREDIT = "by Dan1el-19 based on dkdknight"
 
 SF.enabled = function()
 	return os.getenv("MPFEVER_SWIFTUI") ~= "0"
+end
+
+-- Runtime display-name rebrand for localized UI strings (keeps lang.json untouched and rebases clean;
+-- preserves paths, MPFever.exe, MPFever-x.y.z.zip, MPFever resync, and upstream Ko-fi/Discord notices).
+function SF.rebrand(s)
+	if not SF.enabled() or type(s) ~= "string" or not s:find("MPFever", 1, true) then return s end
+	if s:find("ko-fi.com/knighthd", 1, true) or s:find("discord.gg/DfMxFUQZCR", 1, true) then return s end
+	local out, i, n = {}, 1, #s
+	while i <= n do
+		local a, b = s:find("MPFever", i, true)
+		if not a then
+			out[#out + 1] = s:sub(i)
+			break
+		end
+		out[#out + 1] = s:sub(i, a - 1)
+		local prev = a > 1 and s:sub(a - 1, a - 1) or ""
+		local tail = s:sub(b + 1)
+		local keep = (prev == "/" or prev == BS)
+			or tail:sub(1, 4) == ".exe"
+			or tail:sub(1, 10) == "-x.y.z.zip"
+			or tail:sub(1, 7) == " resync"
+		out[#out + 1] = keep and "MPFever" or SF.BRAND
+		i = b + 1
+	end
+	return table.concat(out)
+end
+
+function SF.chatName(name)
+	return (name == "MPFever") and SF.BRAND or name
 end
 
 -- Midnight Cobalt Neo-Minimalist Bento palette (matches launcher/Ui.cs & launcher/ForkBrand.cs)
@@ -82,6 +112,7 @@ function SF.applyKit(U, C)
 	local K = U.kit
 	K.__sfApplied = true
 	U.brandName = SF.BRAND
+	if C then C.rebrand = SF.rebrand end
 
 	-- Ultra-Compact Quick View measures (416px HUD; scrolled tabs use 400px inner width)
 	K.WIN_W, K.BODY_H, K.INNER_W, K.TEXT_W = 416, 290, 400, 396
@@ -647,10 +678,24 @@ function SF.applySession(U, C, deps)
 		return rows
 	end
 
-	-- Compact 416px Chat Tab (Hub keeps original Chat layout)
+	-- Compact 416px Chat Tab (Hub keeps original Chat layout, with system sender rebranded)
 	local origChatBody = U.chatBody
 	U.chatBody = function(K, st, chat, ctx)
-		if K.hub() or U.hubDrawing then return origChatBody(K, st, chat, ctx) end
+		if K.hub() or U.hubDrawing then
+			if type(chat) ~= "table" then return origChatBody(K, st, chat, ctx) end
+			local mapped = {}
+			for i, m in ipairs(chat) do
+				if type(m) == "table" and m.name == "MPFever" then
+					local copy = {}
+					for k, v in pairs(m) do copy[k] = v end
+					copy.name = SF.BRAND
+					mapped[i] = copy
+				else
+					mapped[i] = m
+				end
+			end
+			return origChatBody(K, st, mapped, ctx)
+		end
 		local builtin = K.builtin
 		local W = K.WIN_W
 		local innerW = W - 20
@@ -684,9 +729,10 @@ function SF.applySession(U, C, deps)
 			elseif m.kind == "unsent" then
 				msgRows[#msgRows + 1] = K.row { hBox(K, { K.muted(time, TIME_W) }, TIME_W), K.colored(sfT("Non envoyé : ", "Not sent: ") .. m.text, K.color("Error"), innerW - TIME_W) }
 			else
+				local sender = SF.chatName(m.name)
 				msgRows[#msgRows + 1] = K.row {
 					hBox(K, { K.muted(time, TIME_W) }, TIME_W),
-					hBox(K, { K.colored(m.name .. ":", K.color(m.name == me and "Ok" or "AccentVeryLight"), NAME_W) }, NAME_W),
+					hBox(K, { K.colored(sender .. ":", K.color(sender == me and "Ok" or "AccentVeryLight"), NAME_W) }, NAME_W),
 					K.gap(6, 1),
 					K.text(m.text, nil, nil, MSG_W),
 				}
