@@ -159,7 +159,7 @@ namespace MPFever
             GameLink.SwiftProfileReader = () => SwiftProfiles.GetSpec(SwiftProfiles.Current()).Key;
         }
 
-        public const string Version = "0.9.7.1";
+        public const string Version = "0.9.7.3";
         /// <summary>Developer mode (MPFever.exe --dev): local two-game test and determinism test buttons.</summary>
         public static bool Dev;
         public static bool MenuModeDefault;

@@ -1,6 +1,14 @@
 MPFever - Changelog
 ===================
 
+0.9.7.3 - 2026-11-28: SwiftFever update
+  - fix(hud): remove Speed Toast overlay and add Build-Safe auto-resume on editor exit/apply
+  - fix(hud): detect native proposals/module editor in Build-Safe Pause and compact Speed Toast pill
+  - test(ci): align Core.cs check and Lua single-return truncation in test_swift/test_swift_hud
+  - fix(ci): decouple Core.cs from SwiftProfiles for relay, keep MemText/Pause upstream assertions, fix Lua 2-tuple check
+  - feat(swift): implement Stages 1-5 (swift branch, upstream auto-sync, profiles, WPF diagnostics, in-game HUD)
+  - feat(launcher): simplify exit ThanksDialog to Quit SwiftFever and Close
+
 0.9.7.1 - 2026-11-27: SwiftFever release (Midnight Cobalt launcher, ultra-compact in-game HUD, build 40444 support, GitHub Releases auto-update)
   - UI (SwiftFever): Midnight Cobalt Neo-Minimalist Bento launcher, new Cobalt SF icon, unified header with optical pill alignment, clean footer attribution (by Dan1el-19 based on dkdknight), and aligned modal dialog buttons.
   - IN-GAME HUD (SwiftFever): 416px ultra-compact Midnight Cobalt overlay with native ToggleButtonGroup tabs and speed controls, right-aligned FPS/Pace metrics, auto-height Session view, readable disabled Resync, and toast-free chat (ChatToast disabled by default; MPFEVER_SWIFTUI=0 / MPFEVER_CHATTOAST=1 opt-outs).
