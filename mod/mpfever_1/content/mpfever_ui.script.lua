@@ -965,6 +965,7 @@ local function installTerrainWatch()
 	cu.getActionParams = function(definition, ...)
 		pcall(function()
 			local a = definition and definition.action
+			if U.sfOnToolAction then pcall(U.sfOnToolAction, a, definition) end
 			if type(a) == "string" and a:find("ACTION_TERRAIN_MODIFIER_", 1, true) == 1 then
 				local now = os.clock()
 				if not U.terrainSaidAt or now - U.terrainSaidAt > 1 then
