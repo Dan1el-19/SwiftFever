@@ -280,6 +280,263 @@ local function sessionNeedsScroll(st)
 	return n > 6
 end
 
+local function defaultSfT(_, en) return en end
+local function defaultSfTf(_, en, ...) return string.format(en, ...) end
+
+function SF.isBuildCommand(tagName)
+	if type(tagName) ~= "string" then return false end
+	if tagName == "makeWorldBuildProposalCmd" or tagName == "makeTerrainEditCmd" then return true end
+	return tagName:find("TerrainEdit", 1, true) ~= nil or tagName:find("terrainEdit", 1, true) ~= nil
+end
+
+function SF.shouldBlockBuild(st, tagName)
+	return type(st) == "table" and st.sync == "resync" and SF.isBuildCommand(tagName)
+end
+
+function SF.resyncStageText(st, sfT, sfTf)
+	sfT = sfT or defaultSfT
+	sfTf = sfTf or defaultSfTf
+	local stage = type(st) == "table" and st.resync_stage or nil
+	if stage == "saving" then
+		return sfT("Sauvegarde du monde de l'hôte…", "Saving host world…")
+	elseif stage == "sending" then
+		local pct = tonumber(st.resync_pct)
+		if pct and pct >= 0 then
+			return sfTf("Transfert en cours (%s%%)…", "Transferring delta %s%%…", pct)
+		end
+		return sfT("Transfert vers les joueurs…", "Transferring world…")
+	elseif stage == "loading" then
+		return sfT("Rechargement du monde…", "Reloading world…")
+	end
+	return sfT("Synchronisation de la session…", "Synchronizing session…")
+end
+
+function SF.formatSpeedToast(st, sfT)
+	sfT = sfT or defaultSfT
+	local sp = tonumber(type(st) == "table" and st.speed or nil)
+	if sp == nil then return "", "NeutralLight" end
+	local by = type(st) == "table" and type(st.speed_by) == "string" and st.speed_by or ""
+	by = by:match("^%s*(.-)%s*$") or ""
+	if by == "build_safe" then by = "Build-Safe" end
+	if sp == 0 then
+		if by ~= "" then return "II " .. by, "Warning" end
+		return "II " .. sfT("Pause", "Pause"), "Warning"
+	end
+	local prefix = sp == 1 and "> " or (sp == 2 and ">> " or (sp == 4 and ">>> " or "> "))
+	local col = sp == 1 and "Ok" or "Info"
+	local tag = "x" .. tostring(sp)
+	if by ~= "" then return prefix .. by .. " (" .. tag .. ")", col end
+	return prefix .. tag, col
+end
+
+function SF.parseSpeedToastOffset(envStr)
+	local dx, dy = 0.83, 0.87
+	if type(envStr) ~= "string" or envStr == "" then return dx, dy end
+	local sx, sy = envStr:match("^%s*([%+%-]?%d*%.?%d+)%s*,%s*([%+%-]?%d*%.?%d+)%s*$")
+	local x, y = tonumber(sx), tonumber(sy)
+	if not x or not y or x ~= x or y ~= y then return dx, dy end
+	if x < 0.0 then x = 0.0 elseif x > 0.96 then x = 0.96 end
+	if y < 0.0 then y = 0.0 elseif y > 0.96 then y = 0.96 end
+	return x, y
+end
+
+function SF.nextSpeedSeq(state, st, now)
+	if type(state) ~= "table" or type(st) ~= "table" or st.started ~= "1" then return false end
+	if st.sync == "resync" then
+		state.suppressNext = true
+		return false
+	end
+	local seq = tonumber(st.speed_seq)
+	if not seq or seq <= 0 then return false end
+	if state.seen == nil or state.suppressNext then
+		state.seen = seq
+		state.suppressNext = false
+		return false
+	end
+	if seq > state.seen then
+		state.seen = seq
+		state.untilAt = (now or os.clock()) + 3.5
+		return true
+	end
+	return false
+end
+
+function SF.checkBuildSafeTrigger(prefs, st, ev)
+	if type(prefs) ~= "table" or prefs.buildsafe ~= "1" then return false, nil end
+	if type(st) ~= "table" or st.started ~= "1" or st.sync == "resync" then return false, nil end
+	if type(ev) ~= "table" then return false, nil end
+	local sp = tonumber(st.speed) or 0
+	if ev.kind == "modulebuilder" and sp > 0 then
+		return true, "modulebuilder"
+	end
+	if (ev.kind == "terrain" or (ev.kind == "build" and (tonumber(ev.size) or 0) > 102400)) and sp >= 2 then
+		return true, ev.kind
+	end
+	return false, nil
+end
+
+local function approxTableBytes(v, depth, seen)
+	local tv = type(v)
+	if tv == "string" then return #v + 2 end
+	if tv == "number" or tv == "boolean" then return 8 end
+	if tv ~= "table" or depth > 5 then return 4 end
+	if seen[v] then return 4 end
+	seen[v] = true
+	local total = 2
+	pcall(function()
+		local count = 0
+		for k, val in pairs(v) do
+			count = count + 1
+			if count > 4096 then
+				total = total + 65536
+				break
+			end
+			total = total + approxTableBytes(k, depth + 1, seen) + approxTableBytes(val, depth + 1, seen)
+		end
+	end)
+	return total
+end
+
+function SF.estimateProposalSize(tag, serLib)
+	if type(tag) ~= "table" then return 0 end
+	local proposal = (type(tag.args) == "table" and tag.args[1] ~= nil) and tag.args[1] or tag.proposal or tag
+	if proposal == nil then return 0 end
+	serLib = serLib or SF._C
+	if serLib and type(serLib.marshal) == "function" and type(serLib.ser) == "function" then
+		local okM, m = pcall(serLib.marshal, proposal)
+		if okM and m ~= nil then
+			local okS, s = pcall(serLib.ser, m)
+			if okS and type(s) == "string" then return #s end
+		end
+	end
+	if type(proposal) == "table" then
+		return approxTableBytes(proposal, 0, {})
+	end
+	local bytes = 0
+	for _, key in ipairs({ "toAdd", "toRemove", "addedNodes", "addedSegments", "removedNodes", "removedSegments", "edgeObjectsToAdd", "constructions" }) do
+		local okF, field = pcall(function() return proposal[key] end)
+		if okF and field ~= nil then
+			local okL, n = pcall(function() return #field end)
+			if okL and type(n) == "number" and n > 0 then
+				bytes = bytes + n * 256
+			end
+		end
+	end
+	return bytes
+end
+
+local function removeOverlayWin(defaultWindowApi, wpApi, recipe)
+	if not recipe then return end
+	local wapi = wpApi or (defaultWindowApi and defaultWindowApi())
+	if wapi then pcall(function() wapi.removeAllWindows(recipe) end) end
+end
+
+local function openOverlayWin(defaultWindowApi, recipe)
+	if not (recipe and defaultWindowApi) then return false end
+	local wapi = defaultWindowApi()
+	if not wapi then return false end
+	local ok = pcall(function() wapi.addSingletonWindow(recipe, { windowApi = wapi }) end)
+	return ok == true
+end
+
+local function registerHudOverlays(U, deps, sfT, sfTf)
+	local react, builtin, defaultWindowApi = deps.react, deps.builtin, deps.defaultWindowApi
+	if not (react and builtin and react.RegisterWrapperRecipe) then return end
+
+	U.SfResyncBanner = react.RegisterWrapperRecipe("MPFeverResyncBanner", builtin.Window, function(wp)
+		local ver = react.useState(U.sfResyncBannerVer or 0)
+		react.onStepTimer(function()
+			local v = U.sfResyncBannerVer or 0
+			if ver:old() ~= v then ver:set(v) end
+			if U.sfResyncBannerShown and (not U.status or U.status.sync ~= "resync") then
+				U.sfResyncBannerShown = false
+				removeOverlayWin(defaultWindowApi, wp and wp.windowApi, U.SfResyncBanner)
+			end
+		end, 0.2)
+		local K = U.kit
+		local title = sfT("Préparation de la resynchronisation — Construction bloquée", "Preparing to resync — Building blocked")
+		local sub = SF.resyncStageText(U.status, sfT, sfTf)
+		local contentLayout
+		if K then
+			contentLayout = K.col { K.sfCard("elevated", {
+				K.row { vDot(K, "info", 10, 4), K.gap(7, 1), K.colored(title, K.color("Warning"), 374, "font-scale-headline") },
+				K.gap(1, 3),
+				K.muted(sub, 392),
+			}, 420, { 9, 14, 9, 14 }) }
+		else
+			contentLayout = builtin.BoxLayout {
+				orientation = builtin.type.Orientation.Vertical,
+				children = {
+					builtin.TextView { meta = { class = "font-scale-headline" }, text = title },
+					builtin.TextView { meta = { class = "font-scale-body" }, text = sub },
+				},
+			}
+		end
+		return builtin.Window {
+			title = "",
+			id = "window.mpfever.resyncbanner",
+			initialX = 0.34,
+			initialY = 0.045,
+			movable = false,
+			closable = false,
+			pinnable = false,
+			compact = true,
+			autoFocusOnBecomingVisible = false,
+			onClose = function() end,
+			content = builtin.Component {
+				mouseTransparent = true,
+				meta = { styleSheet = K and K.style { size = { 420, -1 } } or nil },
+				layout = contentLayout,
+			},
+		}
+	end)
+
+	local toastX, toastY = SF.parseSpeedToastOffset(os.getenv("MPFEVER_SPEEDTOAST_OFFSET"))
+	U.SfSpeedToast = react.RegisterWrapperRecipe("MPFeverSpeedToast", builtin.Window, function(wp)
+		local ver = react.useState(U.sfSpeedVer or 0)
+		react.onStepTimer(function()
+			local v = U.sfSpeedVer or 0
+			if ver:old() ~= v then ver:set(v) end
+			local isResync = U.status and U.status.sync == "resync"
+			if U.sfSpeedShown and (isResync or os.clock() >= (U.sfSpeedUntil or 0)) then
+				U.sfSpeedShown = false
+				removeOverlayWin(defaultWindowApi, wp and wp.windowApi, U.SfSpeedToast)
+			end
+		end, 0.2)
+		local K = U.kit
+		local txt, colName = SF.formatSpeedToast(U.status, sfT)
+		if txt == "" then txt = "II " .. sfT("Pause", "Pause") end
+		local contentLayout
+		if K then
+			contentLayout = K.col { K.sfCard("elevated", {
+				K.row { vDot(K, colName, 9, 4, true), K.gap(7, 1), K.colored(txt, K.color(colName), 200) },
+			}, 236, { 6, 10, 6, 10 }) }
+		else
+			contentLayout = builtin.BoxLayout {
+				orientation = builtin.type.Orientation.Horizontal,
+				children = { builtin.TextView { meta = { class = "font-scale-body" }, text = txt } },
+			}
+		end
+		return builtin.Window {
+			title = "",
+			id = "window.mpfever.speedtoast",
+			initialX = toastX,
+			initialY = toastY,
+			movable = false,
+			closable = false,
+			pinnable = false,
+			compact = true,
+			autoFocusOnBecomingVisible = false,
+			onClose = function() end,
+			content = builtin.Component {
+				mouseTransparent = true,
+				meta = { styleSheet = K and K.style { size = { 236, -1 } } or nil },
+				layout = contentLayout,
+			},
+		}
+	end)
+end
+
 function SF.applySession(U, C, deps)
 	if not SF.enabled() or not U or U.__sfSessionApplied then return end
 	U.__sfSessionApplied = true
@@ -299,6 +556,86 @@ function SF.applySession(U, C, deps)
 	local sendLine = deps.sendLine
 	local myChatName = deps.myChatName
 	local sendChat = deps.sendChat
+	SF._C = C
+
+	registerHudOverlays(U, deps, sfT, sfTf)
+
+	local function triggerBuildSafe(ev)
+		if not sendLine then return false end
+		local okP, prefs = pcall(U.loadPrefs)
+		if not okP then return false end
+		local fire, kind = SF.checkBuildSafeTrigger(prefs, U.status, ev)
+		if not fire then return false end
+		local now = os.clock()
+		if U.sfBuildSafeAt and now - U.sfBuildSafeAt < 2.0 then return false end
+		U.sfBuildSafeAt = now
+		U.sfBuildSafePrevSpeed = tonumber(U.status and U.status.speed)
+		sendLine("speed_req", { speed = 0, reason = "build_safe" })
+		log("build-safe: auto-paused (" .. tostring(kind) .. ", prev speed=" .. tostring(U.sfBuildSafePrevSpeed) .. ")")
+		return true
+	end
+
+	U.sfBeforeSendCommand = function(tag, cb, cmd)
+		local tagName = tag and tag.name
+		if SF.shouldBlockBuild(U.status, tagName) then
+			if not U.sfResyncBlockedLogged then
+				U.sfResyncBlockedLogged = true
+				log("resync guard: blocked " .. tostring(tagName))
+			end
+			if type(cb) == "function" then pcall(cb, nil, false, {}) end
+			return true
+		end
+		if SF.isBuildCommand(tagName) then
+			local evKind = tostring(tagName):lower():find("terrain", 1, true) and "terrain" or "build"
+			local sz = evKind == "build" and SF.estimateProposalSize(tag, C) or 0
+			triggerBuildSafe({ kind = evKind, size = sz })
+		end
+		return false
+	end
+
+	package.loaded["mpfever_sf_gui_event"] = function(id, name, param)
+		local idL = type(id) == "string" and id:lower() or ""
+		local nameL = type(name) == "string" and name:lower() or ""
+		if idL:find("module", 1, true) or id == "action-modulebuilder" or nameL:find("modulebuilder", 1, true) then
+			triggerBuildSafe({ kind = "modulebuilder" })
+		elseif nameL:find("terrain", 1, true) or idL == "terrain" then
+			triggerBuildSafe({ kind = "terrain" })
+		end
+	end
+
+	U.sfSpeedState = U.sfSpeedState or {}
+	U.sfOnStatus = function(st)
+		local isResync = type(st) == "table" and st.sync == "resync"
+		if isResync then
+			U.sfResyncBannerVer = (U.sfResyncBannerVer or 0) + 1
+			if U.SfResyncBanner and not U.sfResyncBannerShown then
+				if openOverlayWin(deps.defaultWindowApi, U.SfResyncBanner) then
+					U.sfResyncBannerShown = true
+				end
+			end
+			if U.sfSpeedShown then
+				U.sfSpeedShown = false
+				removeOverlayWin(deps.defaultWindowApi, nil, U.SfSpeedToast)
+			end
+		else
+			U.sfResyncBlockedLogged = false
+			if U.sfResyncBannerShown then
+				U.sfResyncBannerShown = false
+				U.sfResyncBannerVer = (U.sfResyncBannerVer or 0) + 1
+				removeOverlayWin(deps.defaultWindowApi, nil, U.SfResyncBanner)
+			end
+		end
+		if SF.nextSpeedSeq(U.sfSpeedState, st, os.clock()) then
+			U.sfSpeedUntil = U.sfSpeedState.untilAt
+			U.sfSpeedVer = (U.sfSpeedVer or 0) + 1
+			if U.SfSpeedToast and not U.sfSpeedShown then
+				if openOverlayWin(deps.defaultWindowApi, U.SfSpeedToast) then
+					U.sfSpeedShown = true
+				end
+			end
+		end
+	end
+	if U.status then pcall(U.sfOnStatus, U.status) end
 
 	-- Titles (SwiftFever branding)
 	U.winTitle = function(compact)
@@ -773,6 +1110,11 @@ function SF.applySession(U, C, deps)
 			value = p.autoopen == "0" and 0 or 1,
 			label = sfT("Ouvrir SwiftFever au début de chaque partie", "Open SwiftFever when a game starts"),
 			onValueChange = function(v) U.saveAutoOpen(v == 1); U.winChanged() end,
+		} }
+		rows[#rows + 1] = K.row { builtin.CheckBox {
+			value = p.buildsafe == "1" and 1 or 0,
+			label = sfT("Pause de sécurité (Build-Safe)", "Build-Safe Pause (auto-pause on module editor or large x2/x4 builds)"),
+			onValueChange = function(v) p.buildsafe = v == 1 and "1" or "0"; U.saveGlobalPrefs(); U.winChanged() end,
 		} }
 		if st and st.mode == "separate" then
 			rows[#rows + 1] = K.row { builtin.CheckBox {

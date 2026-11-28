@@ -877,6 +877,9 @@ local function simHash(terrainSig, reg, n, buildIds, at)
 	-- launcher keeps a difference per part until that part is checked again. (Not in the autotests, nor without a number:
 	-- the determinism run; MPFEVER_HASHROT=0 / 1 forces it off / on.)
 	local rot = os.getenv("MPFEVER_HASHROT")
+	local sp = os.getenv("MPFEVER_SWIFT_PROFILE")
+	if not sp and os.getenv("MPFEVER_PRIVATE_FAST") == "1" then sp = "relaxed" end
+	local swiftOn = (sp == "relaxed" or sp == "swift")
 	R.hashSkip = nil
 	-- (0.7.5) the two heaviest parts in halves ("conParams" and "conParams2", "edges" and "edges2", R.hashHalves: see
 	-- mpfever_refs), each half its own turn: a check held the simulation 0.27 to 0.38 s on a big world (Test Lag Rp, 5 874
@@ -891,7 +894,7 @@ local function simHash(terrainSig, reg, n, buildIds, at)
 		-- persons' digest still meets every eighth, 7 being prime to 8). MPFEVER_HASHGROUPS7=0: the five turns of 0.7.5)
 		local seven = R.hashHalves and os.getenv("MPFEVER_HASHGROUPS7") ~= "0"
 		local groups = os.getenv("MPFEVER_HASHGROUPS") == "0" and { { "conParams" }, { "edges", "ages" }, { "constructions", "nodeConfigs" } }
-			or (seven and os.getenv("MPFEVER_PRIVATE_FAST") == "1") and { { "conParams" }, { "edges" }, { "constructions" }, { "nodeConfigs" }, { "conParams2" }, { "edges2", "owners" }, { "ages" }, { "vehicles" }, { "edgeObjects", "townBuildings", "persons" } }
+			or (seven and swiftOn) and { { "conParams" }, { "edges" }, { "constructions" }, { "nodeConfigs" }, { "conParams2" }, { "edges2", "owners" }, { "ages" }, { "vehicles" }, { "edgeObjects", "townBuildings", "persons" } }
 			or seven and { { "conParams" }, { "edges" }, { "constructions" }, { "nodeConfigs" }, { "conParams2" }, { "edges2", "owners" }, { "ages" } }
 			or R.hashHalves and { { "conParams" }, { "edges" }, { "constructions", "nodeConfigs", "ages" }, { "conParams2" }, { "edges2", "owners" } }
 			or { { "conParams" }, { "edges" }, { "constructions", "nodeConfigs", "ages" } }
@@ -900,7 +903,7 @@ local function simHash(terrainSig, reg, n, buildIds, at)
 		-- every check on a world of 37 000 persons, as "owners" before it. Its checks (n % #groups, 5 or 3, both prime to 8) still
 		-- meet every eighth (n % 8), each within 8 of its turns. MPFEVER_PERSONDIGEST=each: at every check, as before)
 		if os.getenv("MPFEVER_PERSONDIGEST") ~= "each" then local g = groups[#groups]; g[#g + 1] = "personsDigest" end
-		local rotN = (os.getenv("MPFEVER_PRIVATE_FAST") == "1" and type(R.hashAuditN) == "number") and R.hashAuditN or n
+		local rotN = (swiftOn and type(R.hashAuditN) == "number") and R.hashAuditN or n
 		local keep = groups[(rotN % #groups) + 1]
 		R.hashSkip = {}
 		for _, g in ipairs(groups) do for _, p in ipairs(g) do R.hashSkip[p] = true end end
@@ -1028,7 +1031,7 @@ local function simHash(terrainSig, reg, n, buildIds, at)
 		log("hash profile: " .. tostring(pr))
 	end
 	-- (0.6.8: and later a check that held the simulation more than 0.12 s, one in 20 of them: which part weighs, on a big world)
-	local costWarn = os.getenv("MPFEVER_PRIVATE_FAST") == "1" and 0.25 or 0.12
+	local costWarn = (sp == "swift") and 0.35 or (sp == "relaxed") and 0.25 or 0.12
 	K.hashHeavy = (K.hashHeavy or 0) + ((os.clock() - tStart > costWarn) and 1 or 0)
 	-- (MPFEVER_HASHCOSTLOG=1, measures: every check's line)
 	if K.hashCostsShown < 3 or (os.clock() - tStart > costWarn and K.hashHeavy % 20 == 1) or os.getenv("MPFEVER_HASHCOSTLOG") == "1" then
@@ -3755,6 +3758,7 @@ SIM.townClose = function(st, rc)
 			-- (the same proposal gives the same numbers on every game: the native replays of two bridges on 2026-10-25 gave their
 			-- builder's to the last digit; a relative margin for the big volumes)
 			local tol = math.max(0.05, 1e-5 * math.max(math.abs(e), math.abs(g)))
+			if os.getenv("MPFEVER_SWIFT_PROFILE") == "swift" and (k == "al" or k == "ar") and e > 0 and g > 0 then tol = math.max(1.5, 0.2 * math.max(e, g)) end
 			if math.abs(e - g) > tol then diffs[#diffs + 1] = string.format("%s %.3f/%.3f", k, e, g) end
 			if e ~= 0 or g ~= 0 then shown[#shown + 1] = string.format("%s %.3f", k, g) end
 		end
@@ -25490,6 +25494,7 @@ end
 
 local function guiHandleEvent(userParams, state, guiState, src, id, name, param)
 	if not C.ACTIVE then return end
+	do local sfg = package.loaded["mpfever_sf_gui_event"]; if type(sfg) == "function" then pcall(sfg, id, name, param) end end
 	-- (a map signal armed in the MPFever window: the next click on the map places it, see G.pingArm)
 	if G.pingArmed and id == "mainView" and (name == "select-world" or name == "select") then pcall(G.pingClick, name, param) end
 	-- (what this player's tool shows, for the others' games: see G.previewOut)

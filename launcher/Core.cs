@@ -924,23 +924,29 @@ namespace MPFever
             try { if (proc != null && !proc.HasExited) proc.Kill(); } catch { }
         }
 
-        internal static bool PrivateFastEnabled =>
-            Environment.GetEnvironmentVariable("MPFEVER_PRIVATE_FAST") != "0";
+        internal static SwiftProfileKind ActiveSwiftProfile => SwiftProfiles.Current();
+        internal static bool SwiftModeActive => ActiveSwiftProfile != SwiftProfileKind.Vanilla;
 
-        internal static void ApplyPrivateFastEnv(System.Collections.Specialized.StringDictionary env, bool isAutotest)
+        internal static void ApplySwiftEnv(System.Collections.Specialized.StringDictionary env, bool isAutotest, SwiftProfileKind? overrideProfile = null)
         {
-            if (isAutotest || !PrivateFastEnabled || env == null) return;
+            if (isAutotest || env == null) return;
+            var profile = overrideProfile ?? ActiveSwiftProfile;
+            var spec = SwiftProfiles.GetSpec(profile);
             void SetDefault(string k, string v)
             {
                 if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable(k)) && string.IsNullOrEmpty(env[k])) env[k] = v;
             }
-            SetDefault("MPFEVER_PRIVATE_FAST", "1");
-            SetDefault("MPFEVER_SDUMP", "0");
-            SetDefault("MPFEVER_SDUMPAFTER", "0");
-            SetDefault("MPFEVER_INDDIGEST", "0");
-            SetDefault("MPFEVER_STEPSDIGEST", "0");
-            SetDefault("MPFEVER_PERSONDIGEST", "0");
-            SetDefault("MPFEVER_VEH_LIGHT", "1");
+            SetDefault(SwiftProfiles.EnvKey, spec.Key);
+            if (spec.DisableHeavyDumps)
+            {
+                SetDefault("MPFEVER_SDUMP", "0");
+                SetDefault("MPFEVER_SDUMPAFTER", "0");
+                SetDefault("MPFEVER_INDDIGEST", "0");
+                SetDefault("MPFEVER_STEPSDIGEST", "0");
+                SetDefault("MPFEVER_PERSONDIGEST", "0");
+            }
+            if (spec.VehLight)
+                SetDefault("MPFEVER_VEH_LIGHT", "1");
         }
 
         public void Launch(string gameDir)
@@ -974,7 +980,7 @@ namespace MPFever
             if (epic != null) psi.Arguments += " " + epic;
             if (AutoSave != null) psi.EnvironmentVariables["MPFEVER_SAVE"] = AutoSave;
             GameInstall.DiagEnv(psi.EnvironmentVariables);
-            ApplyPrivateFastEnv(psi.EnvironmentVariables, AutoSave != null || Options.Disabled);
+            ApplySwiftEnv(psi.EnvironmentVariables, AutoSave != null || Options.Disabled);
             // (0.7.10) this player's settings the native module reads at the game's start (none since 0.7.13, see Options.NativeEnv)
             foreach (var kv in Options.NativeEnv()) psi.EnvironmentVariables[kv.Key] = kv.Value;
             // (0.8.6) the autotests: the session settings their environment leaves unset, at the players' defaults (see Options.TestDefaults)
@@ -1054,6 +1060,17 @@ namespace MPFever
                     + (why != null ? " (" + why + "; " + MainForm.MemNow() + ")" : ""));
             }
             catch { }
+        }
+
+        internal long GetWorkingSetMb()
+        {
+            try
+            {
+                if (proc == null || proc.HasExited) return -1;
+                proc.Refresh();
+                return proc.WorkingSet64 >> 20;
+            }
+            catch { return -1; }
         }
 
         /// <summary>The lines a game appends to a file. The file stays open: an open of a file another program has just

@@ -79,6 +79,17 @@ namespace MPFever.SwiftUi
         public string ClearText = "";
         public string ReportText = "";
         public string GamePath = "";
+
+        public string PerfMetricsText = "— / —";
+        public string StabilityText = "—";
+        public string GameRamText = "—";
+        public string ActiveProfileKey = "relaxed";
+        public bool ProfileReadOnly;
+        public string ProfileTooltip = "";
+        public bool HighlightSummary;
+        public string CurrentRelayAddress = "";
+        public string SummaryBtnText = "";
+        public string RecentHostsBtnText = "";
     }
 
     sealed class SwiftUiCallbacks
@@ -96,5 +107,13 @@ namespace MPFever.SwiftUi
         public Action<string> OpenUrl;
         public Func<List<SwiftLangOption>> GetLanguages;
         public Action<string> ChooseLanguage;
+        public Action<string> SelectProfile;
+        public Action OpenSummary;
+        public Func<List<SwiftRecentHost>> GetRecentHosts;
+        public Action<string> CopyHostAddress;
+        public Action<string> SetDefaultRelay;
+        public Action<string> TogglePinHost;
+        public Action<string> RemoveRecentHost;
+        public Action<string> ConnectRecentHost;
     }
 }

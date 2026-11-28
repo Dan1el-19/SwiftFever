@@ -9,6 +9,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Windows.Forms;
+using MPFever.SwiftUi;
 using static MPFever.L;
 
 namespace MPFever
@@ -279,11 +280,8 @@ namespace MPFever
         readonly Queue<double> hashCostRecent = new Queue<double>();
         readonly Dictionary<int, double> hashCostOf = new Dictionary<int, double>();
         volatile bool hashApart;
-        // Private-fast fork ("Złoty Środek"): two-level checks (Fast Pulse + Structural Audit), Option B drift policy, lightweight perf stats
-        const double PrivateFastEverySeconds = 18;
-        const double PrivateAuditEverySeconds = 50;
-        const double PrivateAuditApartSeconds = 15;
-        const double PrivateDriftWarnSeconds = 180;
+        // SwiftFever profiles (Vanilla / Relaxed / Swift): two-level checks (Fast Pulse + Structural Audit), Option B drift policy, lightweight perf stats
+        const double DriftWarnIntervalSeconds = 180;
         const double PerfLogEverySeconds = 300;
         readonly HashSet<int> hashIsFast = new HashSet<int>();
         int auditHashN;
@@ -291,10 +289,14 @@ namespace MPFever
         volatile bool forceAuditNext;
         double lastDriftWarnAt = -1e9;
         readonly object perfGate = new object();
-        int perfFastCount, perfAuditCount, perfDrifts, perfActionsBase;
+        int perfFastCount, perfAuditCount, perfDrifts, perfTotalDrifts, perfActionsBase;
         double perfFastSum, perfAuditSum, perfMaxCost, perfWindowAt;
         double perfAvgFastMs = -1, perfAvgAuditMs = -1;
-        bool PrivateFastActive => !autotest && GameLink.PrivateFastEnabled;
+        DateTime sessionStartedUtc = DateTime.MinValue;
+        volatile bool offerSessionSummary;
+        SwiftProfileKind CurrentSwiftProfile => autotest ? SwiftProfileKind.Vanilla : SwiftProfiles.Current();
+        SwiftProfileSpec CurrentSwiftSpec => SwiftProfiles.GetSpec(CurrentSwiftProfile);
+        bool SwiftModeActive => !autotest && CurrentSwiftSpec.TwoLevelChecks;
 
         /// <summary>(0.8.17) The interval between two checks: see HashMaxSeconds.</summary>
         internal static double HashInterval(IEnumerable<double> recentCosts, bool apart, string env)
@@ -313,7 +315,7 @@ namespace MPFever
 
         void MaybeLogPerf()
         {
-            if (!PrivateFastActive || !started) return;
+            if (!SwiftModeActive || !started) return;
             string line = null;
             lock (perfGate)
             {
@@ -336,7 +338,7 @@ namespace MPFever
 
         string PerfSyncSubtitle(string fallback)
         {
-            if (!PrivateFastActive) return fallback;
+            if (!SwiftModeActive) return fallback;
             double fMs, aMs;
             lock (perfGate) { fMs = perfAvgFastMs; aMs = perfAvgAuditMs; }
             if (fMs < 0 && aMs < 0) return fallback;
@@ -446,6 +448,12 @@ namespace MPFever
         const int ResyncChunk = 64 * 1024;
         volatile bool resyncing;
         volatile bool resyncSending;   // from the list of the games that reload the host's game to the end of a resynchronisation
+        volatile string resyncStage = "";
+        volatile int resyncPct = -1;
+        string lastSpeedBy = "";
+        int lastSpeedVal = 1;
+        int lastSpeedSeq = 0;
+        int resyncActiveSends;
         double lastResync = -1e9;
         int resyncId;
         readonly HashSet<string> resyncWaiting = new HashSet<string>();
@@ -998,7 +1006,7 @@ namespace MPFever
             int open = s.IndexOf('(');
             string why = open >= 0 ? s.Substring(open + 1).TrimEnd(')') : "";
             string total = desyncs > 0 ? F("{0} désynchronisation(s) au total", "{0} desync(s) in total", desyncs) : T("aucune désynchronisation", "no desync so far");
-            string driftSub = (PrivateFastActive && !ShouldAutoResyncDrift(true, Environment.GetEnvironmentVariable("MPFEVER_DRIFTRESYNC")))
+            string driftSub = (SwiftModeActive && CurrentSwiftSpec.DriftWarnOnly && !ShouldAutoResyncDrift(true, Environment.GetEnvironmentVariable("MPFEVER_DRIFTRESYNC")))
                 ? ("Drift: " + (string.IsNullOrEmpty(syncParts) ? why : syncParts) + " (warn only)")
                 : why;
             if (resyncing) syncTile.Set(T("Resynchro…", "Resyncing…"), T("rechargement de la partie de l'hôte", "reloading the host's game"), Theme.Info, true);
@@ -1188,17 +1196,21 @@ namespace MPFever
                 catch (Exception e) { Log.Err(e.Message); }
             }
             if (ServerMode || autotest) { Close(); return; }
+            if (sessionStartedUtc != DateTime.MinValue && (DateTime.UtcNow - sessionStartedUtc).TotalMinutes > 15)
+                offerSessionSummary = true;
             // (the launcher stays open behind a small thanks window: Close keeps it, Quit closes everything; the launcher's own
             // window then offers to start the game again in place of "Start the game", issue #94)
             gameClosed = true;
             updateInstalled = installed;
             startBtn.Visible = false;
             againBtn.Visible = true;
+            SyncSwiftWpf();
             try { WindowState = FormWindowState.Normal; Activate(); } catch { }
             DialogResult r;
             using (var dlg = new ThanksDialog()) r = dlg.ShowDialog(this);
             if (r == DialogResult.Abort) Close();
             else if (r == DialogResult.Retry) Report(false);
+            SyncSwiftWpf();
         }
 
         /// <summary>Issue #94: the game closed, the player wants to play again. A new MPFever.exe starts it (this one's session,
@@ -1818,6 +1830,7 @@ namespace MPFever
             MenuStatus();
             // (the game rewrites its log at its start: the previous run's is kept for a report)
             if (JoinAtStart == null) Reporter.KeepPreviousGameLog();
+            if (!autotest) Log.Dim("SwiftFever profile: " + CurrentSwiftSpec.DisplayName);
             gameStartedAt = DateTime.Now;
             menuGame.Launch(gameDir);
             WindowState = FormWindowState.Minimized;
@@ -2490,7 +2503,7 @@ namespace MPFever
                     if (joinPending && started && !resyncing)
                     {
                         ClearJoinPending();
-                        resyncing = true;
+                        BeginResyncState();
                         new Thread(() => Resync(T("nouveau joueur", "new player"))) { IsBackground = true, Name = "Resync" }.Start();
                     }
                 }
@@ -2759,7 +2772,7 @@ namespace MPFever
                     Log.W(F("Resynchronisation demandée par l'hôte : impossible pour l'instant ({0}).", "Resynchronisation asked by the host: not possible now ({0}).", why));
                     return;
                 }
-                resyncing = true;
+                BeginResyncState();
                 new Thread(() => Resync(T("demandée par l'hôte", "asked by the host"))) { IsBackground = true, Name = "Resync" }.Start();
             }
             else if (cmd == "sendmods")
@@ -3067,8 +3080,11 @@ namespace MPFever
             hostFromGame = clientFromGame = null;
             hostGame = null;
             hostName = null;
+            if (!ServerMode && !autotest && sessionStartedUtc != DateTime.MinValue && (DateTime.UtcNow - sessionStartedUtc).TotalMinutes > 15)
+                offerSessionSummary = true;
+            sessionStartedUtc = DateTime.MinValue;
             DropDeltaBase();
-            lock (sessionGate) { started = false; speed = 0; pauseAt = null; speedAt = null; }
+            lock (sessionGate) { started = false; speed = 0; pauseAt = null; speedAt = null; lastSpeedBy = ""; lastSpeedVal = 1; lastSpeedSeq = 0; }
             // (0.6.7) the answers about mods belong to this session: a player refused once was never asked again, in any later one
             lock (modAsks) { modAsks.Clear(); modAskDone.Clear(); }
             lock (players) players.Clear();
@@ -3082,8 +3098,8 @@ namespace MPFever
             lock (hashes) { hashCostRecent.Clear(); hashCostOf.Clear(); }
             lock (hashes) hashIsFast.Clear();
             hashApart = false; hardApart = false; forceAuditNext = false; auditHashN = 0; lastDriftWarnAt = -1e9;
-            lock (perfGate) { perfFastCount = 0; perfAuditCount = 0; perfFastSum = 0; perfAuditSum = 0; perfMaxCost = 0; perfDrifts = 0; perfActionsBase = 0; perfWindowAt = 0; perfAvgFastMs = -1; perfAvgAuditMs = -1; }
-            resyncing = false; resyncDropping = false; resyncSending = false; resyncWaiting.Clear(); ignoredParts.Clear(); unmeasuredParts.Clear(); postResyncHashN = -1; driftSince = -1; diffStreak = 0; lastDiffKeys = ""; stepsDumped = false; loadSplitTold = false; planAddsOff = false; lock (partStreak) partStreak.Clear();
+            lock (perfGate) { perfFastCount = 0; perfAuditCount = 0; perfFastSum = 0; perfAuditSum = 0; perfMaxCost = 0; perfDrifts = 0; perfTotalDrifts = 0; perfActionsBase = 0; perfWindowAt = 0; perfAvgFastMs = -1; perfAvgAuditMs = -1; }
+            resyncing = false; resyncDropping = false; resyncSending = false; resyncStage = ""; resyncPct = -1; resyncWaiting.Clear(); ignoredParts.Clear(); unmeasuredParts.Clear(); postResyncHashN = -1; driftSince = -1; diffStreak = 0; lastDiffKeys = ""; stepsDumped = false; loadSplitTold = false; planAddsOff = false; lock (partStreak) partStreak.Clear();
             ClearJoinPending(); riskyAnnounced = "";
             lock (reviewing) reviewing.Clear();
             reviewSend = null; reviewAccepted = null;
@@ -3835,7 +3851,7 @@ namespace MPFever
                     if (r0 is RemoteRelay rr0 && !rr0.WaitPlayersAnnounced(15000)) Log.Warn(T("Changement d'hôte : la liste des joueurs n'est pas arrivée en 15 s, on continue.", "Host change: the list of players did not arrive within 15 s, going on."));
                     if (relay != r0 || resyncing) return;
                     ClearJoinPending();
-                    resyncing = true;
+                    BeginResyncState();
                     Log.W(T("Changement d'hôte : resynchronisation de tous les joueurs", "Host change: resynchronising every player"));
                     Resync(T("changement d'hôte", "host change"));
                 }) { IsBackground = true, Name = "Host change resync" }.Start();
@@ -3905,6 +3921,8 @@ namespace MPFever
             }
             remote.Lost += why => { try { BeginInvoke((Action)(() => { if (relay == remote) EndSession(T("=== Connexion au relais perdue : fin de la session ===", "=== Connection to the relay lost: the session ends ===")); })); } catch { } };
             remoteAddress = NetAddr.Show(relayHost, relayPort);
+            if (!autotest && !string.IsNullOrWhiteSpace(spec))
+                try { SwiftRecentHosts.Record(spec.Trim(), "Relay"); } catch { }
             Log.Ok(F("Hébergement par le relais {0}:{1} : les joueurs rejoignent à cette adresse.", "Hosting through the relay {0}:{1}: players join at that address.", relayHost, relayPort));
         }
 
@@ -4043,7 +4061,11 @@ namespace MPFever
                 }
                 OnHostMessage(m, null);
             };
-            if (launch) hostGame.Launch(gameDir);
+            if (launch)
+            {
+                if (!autotest) Log.Dim("SwiftFever profile: " + CurrentSwiftSpec.DisplayName);
+                hostGame.Launch(gameDir);
+            }
             // players can come through Steam (no port to open): once the host's game's module is ready, it listens on Steam and
             // tunnels each connection to the Relay with this session's secret
             if (SteamNet.Enabled && remote == null)
@@ -4467,6 +4489,17 @@ namespace MPFever
             }
             finally { Interlocked.Decrement(ref clientJoins); }
             if (!added) return;
+            if (!autotest)
+            {
+                if (sessionStartedUtc == DateTime.MinValue)
+                {
+                    sessionStartedUtc = DateTime.UtcNow;
+                    offerSessionSummary = false;
+                }
+                if (!string.IsNullOrWhiteSpace(host))
+                    try { SwiftRecentHosts.Record(host.Trim()); } catch { }
+                if (launch) Log.Dim("SwiftFever profile: " + CurrentSwiftSpec.DisplayName);
+            }
             // the in-game chat: this player's messages go to the host, which sends them to everybody. Started once the
             // connection is up, and only one at a time: a join that failed before (timeout, wrong address) must not leave
             // a reader behind that takes the messages and marks them unsent
@@ -4545,8 +4578,8 @@ namespace MPFever
         {
             var sb = new System.Text.StringBuilder();
             void Kv(string k, object v) => sb.Append(k).Append('=').Append(Convert.ToString(v, CultureInfo.InvariantCulture).Replace("\r", " ").Replace("\n", " ")).Append('\n');
-            bool st, paused; int sp;
-            lock (sessionGate) { st = started; paused = pauseAt.HasValue; sp = speed; }
+            bool st, paused; int sp; string spBy; int spVal, spSeq;
+            lock (sessionGate) { st = started; paused = pauseAt.HasValue; sp = speed; spBy = lastSpeedBy ?? ""; spVal = lastSpeedVal; spSeq = lastSpeedSeq; }
             Kv("v", 1);
             Kv("host", BaseName(hostName));
             // a dedicated server: the in-game window names it and leaves it out of the players
@@ -4564,6 +4597,12 @@ namespace MPFever
             // (seconds before a resynchronisation may start again: the host's [Resynchronise] button in its game waits that long)
             Kv("resyncin", (int)Math.Ceiling(Math.Max(0, ResyncCooldownSeconds - (Now - lastResync))));
             Kv("invite", steamConnect != null ? 1 : 0);
+            Kv("resync_stage", resyncing ? (resyncStage ?? "") : "");
+            Kv("resync_pct", resyncing && resyncPct >= 0 ? resyncPct : -1);
+            Kv("speed_by", spBy);
+            Kv("speed_val", spVal);
+            Kv("speed_seq", spSeq);
+            Kv("swift_profile", CurrentSwiftSpec.Key);
 
             string[] ready; lock (players) ready = players.ToArray();
             var connected = relay?.PeerNames() ?? new string[0];
@@ -4766,6 +4805,12 @@ namespace MPFever
             try { own = PublicHostStatus(); } catch (Exception e) { Log.W("public game: " + e.Message); }
             hostGame?.WriteStatus(text + own + "me=" + hostName + "\nconn=ok\nattempt=0\nt=" + UnixNow() + "\n");
             relay?.Broadcast(Msg.Make("mpstatus", hostName, "{[\"text\"]=" + LuaLit.Quote(text) + "}"));
+        }
+
+        void PublishStatusNow()
+        {
+            if (relay == null || hostGame == null) return;
+            try { PublishStatus(); } catch { }
         }
 
         /// <summary>Every host broadcast goes through here so that all games receive messages in the same order.</summary>
@@ -4981,6 +5026,10 @@ namespace MPFever
             // savegame. The session pauses at the earliest time, as when the games overshoot a pause: the first check is
             // taken at the latest, and the games behind catch up to it.
             if (times.Count > 1 && times.Max() - times.Min() > 10 * Step) { Log.Warn(T("Les jeux ne sont pas au même temps (", "The games are not at the same time (") + string.Join(", ", times) + T(") : chargez exactement la même sauvegarde partout.", "): load exactly the same savegame everywhere.")); return; }
+            lock (perfGate) { perfTotalDrifts = 0; }
+            sessionStartedUtc = DateTime.UtcNow;
+            offerSessionSummary = false;
+            if (!autotest) Log.Dim("SwiftFever profile: " + CurrentSwiftSpec.DisplayName);
             lock (sessionGate) { started = true; speed = 0; pauseAt = times.Count > 0 ? times.Min() : (long?)null; speedAt = null; }
             Log.W(F("=== Partie démarrée avec {0} jeu(x) au temps {1} : vérification initiale... ===", "=== Game started with {0} game(s) at time {1}: initial check... ===", n, times.FirstOrDefault()));
             BroadcastSession();
@@ -5011,6 +5060,22 @@ namespace MPFever
             return (future + quad - 1) / quad * quad;
         }
 
+        static string FormatSpeedActor(string who)
+        {
+            if (string.IsNullOrWhiteSpace(who)) return "";
+            string w = who.Trim();
+            const string buildSafeSuffix = " (Build-Safe)";
+            bool buildSafe = w.EndsWith(buildSafeSuffix, StringComparison.Ordinal);
+            if (buildSafe)
+                w = w.Substring(0, w.Length - buildSafeSuffix.Length).Trim();
+            w = BaseName(w);
+            if (w.IndexOf("autosave", StringComparison.OrdinalIgnoreCase) >= 0)
+                w = "autosave";
+            else if (w.IndexOf("resynchronisation", StringComparison.OrdinalIgnoreCase) >= 0)
+                w = "resynchronisation";
+            return buildSafe ? w + buildSafeSuffix : w;
+        }
+
         void SetSpeed(int s, string who)
         {
             if (!started) return;
@@ -5019,9 +5084,9 @@ namespace MPFever
             // got the host's game)
             if (resyncing) { Log.W(F("Vitesse x{0} demandée par {1} : ignorée pendant la resynchronisation", "Speed x{0} asked by {1}: ignored during the resynchronisation", s, who)); return; }
             long future = FutureStamp(), maxClock = MaxClock();
+            int ns = Math.Max(1, Math.Min(4, s));
             lock (sessionGate)
             {
-                int ns = Math.Max(1, Math.Min(4, s));
                 // (a change still to come: the games still run at speedFrom; a second click goes from there, never earlier than the first)
                 bool pending = speedAt.HasValue && speedAt.Value > maxClock && !pauseAt.HasValue;
                 int from = pending ? speedFrom : speed;
@@ -5030,9 +5095,13 @@ namespace MPFever
                 speedAt = at;
                 speedFrom = from;
                 speed = ns; pauseAt = null;
+                lastSpeedBy = FormatSpeedActor(who);
+                lastSpeedVal = ns;
+                lastSpeedSeq++;
             }
             Log.W(F("Vitesse : x{0} (demandée par {1})", "Speed: x{0} (asked by {1})", speed, who));
             BroadcastSession();
+            PublishStatusNow();
         }
 
         void Pause(string who)
@@ -5041,9 +5110,17 @@ namespace MPFever
             long at = FutureStamp();
             // (0.8.17, #395: see PauseStamp)
             { long? cur; int sp; lock (sessionGate) { cur = pauseAt; sp = speed; } at = PauseStamp(at, cur, sp, RoundUpToStep(MaxClock()), Environment.GetEnvironmentVariable("MPFEVER_PAUSESTANDING") != "0"); }
-            lock (sessionGate) { pauseAt = at; if (speedAt.HasValue && speedAt.Value >= at) speedAt = null; }
+            lock (sessionGate)
+            {
+                pauseAt = at;
+                if (speedAt.HasValue && speedAt.Value >= at) speedAt = null;
+                lastSpeedBy = FormatSpeedActor(who);
+                lastSpeedVal = 0;
+                lastSpeedSeq++;
+            }
             Log.W(F("Pause au temps {0} (demandée par {1})", "Pause at time {0} (asked by {1})", at, who));
             BroadcastSession();
+            PublishStatusNow();
         }
 
         /// <summary>(0.8.17, #395: local_user's session of 2026-11-16 19:02: the session stood at its start (speed 0, every game at the
@@ -5066,8 +5143,8 @@ namespace MPFever
             // (0.7.7: after a difference, this check's dump whole on every game, see WantsWorldDump; MPFEVER_SDUMPAFTER=0: not)
             string world = "";
             if (worldDumpNext) { worldDumpNext = false; if (Environment.GetEnvironmentVariable("MPFEVER_SDUMPAFTER") != "0") world = ",[\"world\"]=true"; }
-            if (PrivateFastActive && Environment.GetEnvironmentVariable("MPFEVER_SDUMPAFTER") != "1") world = "";
-            string an = PrivateFastActive ? ",[\"an\"]=" + Interlocked.Increment(ref auditHashN) : "";
+            if (CurrentSwiftSpec.DisableHeavyDumps && Environment.GetEnvironmentVariable("MPFEVER_SDUMPAFTER") != "1") world = "";
+            string an = SwiftModeActive ? ",[\"an\"]=" + Interlocked.Increment(ref auditHashN) : "";
             if (p.HasValue && MaxClock() >= p.Value)
             {
                 // the games may have stopped a batch apart: the check is taken at the latest of their times (the others
@@ -5132,14 +5209,15 @@ namespace MPFever
                     && allStopped && Now - lastActRelayed > 5;
                 if (started && (!paused || pausedWork || forceAuditNext) && !detRunning && !resyncing)
                 {
-                    if (PrivateFastActive && !paused)
+                    if (SwiftModeActive && !paused)
                     {
-                        double auditEvery = hardApart ? PrivateAuditApartSeconds : PrivateAuditEverySeconds;
+                        var spec = CurrentSwiftSpec;
+                        double auditEvery = hardApart ? spec.AuditApartSeconds : spec.AuditEverySeconds;
                         if (forceAuditNext || Now - lastAudit >= auditEvery)
                         {
                             forceAuditNext = false; lastAudit = Now; lastHash = Now; actsAtHash = actsRelayed; RequestHash();
                         }
-                        else if (Now - lastHash >= PrivateFastEverySeconds)
+                        else if (Now - lastHash >= spec.FastEverySeconds)
                         {
                             lastHash = Now; actsAtHash = actsRelayed; RequestHashFast();
                         }
@@ -5492,14 +5570,14 @@ namespace MPFever
                                 int oth; lock (players) oth = players.Count(p => p != hostName);
                                 if (started && !resyncing && !autotest && oth > 0 && Now - lastResync > 15)
                                 {
-                                    resyncing = true;
+                                    BeginResyncState();
                                     Resync(T("construction non reproduite", "build not reproduced"));
                                 }
                             }) { IsBackground = true, Name = "Resync" }.Start();
                         }
                         else if (!alikeOn && started && !resyncing && !autotest && others > 0 && Now - lastResync > 15)
                         {
-                            resyncing = true;
+                            BeginResyncState();
                             new Thread(() => { Thread.Sleep(1500); Resync(T("construction non reproduite", "build not reproduced")); }) { IsBackground = true, Name = "Resync" }.Start();
                         }
                         break;
@@ -5604,7 +5682,8 @@ namespace MPFever
                             // a request for the speed already in effect changes nothing (and must not echo back)
                             bool same; lock (sessionGate) same = d > 0 && !pauseAt.HasValue && (int)d == speed || d <= 0 && pauseAt.HasValue;
                             if (same) break;
-                            if (d <= 0) Pause(m.From); else SetSpeed((int)d, m.From);
+                            bool buildSafe = t.TryGetValue("reason", out var rv) && Convert.ToString(rv, CultureInfo.InvariantCulture) == "build_safe";
+                            if (d <= 0) Pause(buildSafe ? BaseName(m.From) + " (Build-Safe)" : m.From); else SetSpeed((int)d, m.From);
                         }
                         break;
                     }
@@ -5737,7 +5816,7 @@ namespace MPFever
             if (t == null || !t.TryGetValue("n", out var nv) || !(nv is double nd)) return;
             int n = (int)nd;
             var parts = t.TryGetValue("parts", out var p) ? p as Dictionary<object, object> : null;
-            double warnCost = PrivateFastActive ? 0.25 : 0.1;
+            double warnCost = CurrentSwiftSpec.CostWarnSeconds;
             if (t.TryGetValue("cost", out var cost) && cost is double c && c > warnCost) Log.Warn(F("{0} : empreinte coûteuse ({1:0.00} s)", "{0}: expensive checksum ({1:0.00} s)", m.From, c));
             // host authority: the host's values at this checkpoint go to every other game, which corrects itself
             if (m.From == hostName && t.TryGetValue("auth", out var av) && av is Dictionary<object, object> auth)
@@ -5866,7 +5945,7 @@ namespace MPFever
             // (0.8.3) the steps' digests differ: the games' entities parted within the last minute; every game keeps its drift
             // rings at the next check (forced, as after a difference), while they still hold the step where it began. Once per
             // run. MPFEVER_STEPSDUMP=0: not asked for
-            if (!stepsDumped && diag.Any(d => DiffKey(d) == "stepsDigest") && !PrivateFastActive && Environment.GetEnvironmentVariable("MPFEVER_STEPSDUMP") != "0")
+            if (!stepsDumped && diag.Any(d => DiffKey(d) == "stepsDigest") && !CurrentSwiftSpec.DisableHeavyDumps && Environment.GetEnvironmentVariable("MPFEVER_STEPSDUMP") != "0")
             {
                 stepsDumped = true;
                 worldDumpNext = true;
@@ -5913,16 +5992,16 @@ namespace MPFever
             }
             else if (diffKeys.Where(d => !ignoredParts.Contains(d) && !CorrectedParts.Contains(d) && !DiagnosticParts.Contains(d)).All(DriftParts.Contains))
             {
-                // simulation drift (or money, corrected at once): no alarm, a line per minute (or every ~3 min in PrivateFast warn-only mode)
+                // simulation drift (or money, corrected at once): no alarm, a line per minute (or every ~3 min in Swift warn-only mode)
                 bool changed = syncState != 2;
                 syncState = 2;
                 syncParts = string.Join(",", diffs.Select(d => DiffKey(d)));
                 syncText = T("SYNC ~ (légère dérive : ", "SYNC ~ (slight drift: ") + string.Join(",", diffs.Select(d => DiffKey(d))) + ")";
-                lock (perfGate) perfDrifts++;
-                bool warnOnly = PrivateFastActive && !ShouldAutoResyncDrift(true, Environment.GetEnvironmentVariable("MPFEVER_DRIFTRESYNC"));
+                lock (perfGate) { perfDrifts++; perfTotalDrifts++; }
+                bool warnOnly = CurrentSwiftSpec.DriftWarnOnly && !ShouldAutoResyncDrift(SwiftModeActive, Environment.GetEnvironmentVariable("MPFEVER_DRIFTRESYNC"));
                 if (warnOnly)
                 {
-                    if (changed || Now - lastDriftWarnAt >= PrivateDriftWarnSeconds)
+                    if (changed || Now - lastDriftWarnAt >= DriftWarnIntervalSeconds)
                     {
                         lastDriftWarnAt = Now;
                         Log.Warn("Sync check #" + n + " (time " + time + "): slight simulation drift (" + string.Join(", ", diffs.Select(d => DiffKey(d))) + ") — warn only");
@@ -5948,19 +6027,19 @@ namespace MPFever
 
         // ---------------------------------------------------------------- host authority: resynchronisation
 
-        /// <summary>Option B drift policy: in PrivateFast mode, DriftParts-only differences warn without triggering an automatic resync
+        /// <summary>Option B drift policy: in Swift/Relaxed mode, DriftParts-only differences warn without triggering an automatic resync
         /// unless MPFEVER_DRIFTRESYNC=1 is explicitly set.</summary>
-        internal static bool ShouldAutoResyncDrift(bool privateFast, string driftResyncEnv) =>
-            !privateFast || driftResyncEnv == "1";
+        internal static bool ShouldAutoResyncDrift(bool swiftMode, string driftResyncEnv) =>
+            !swiftMode || driftResyncEnv == "1";
 
         /// <summary>Decides whether CheckResync triggers an automatic resync ("drift", "hard", or null).</summary>
         internal static string DecideResync(IReadOnlyCollection<string> keys, int hardStreak, double driftAge, double cooldownAge,
-            bool privateFast, string driftResyncEnv)
+            bool swiftMode, string driftResyncEnv)
         {
             if (keys == null || keys.Count == 0) return null;
             if (keys.All(DriftParts.Contains))
             {
-                if (!ShouldAutoResyncDrift(privateFast, driftResyncEnv)) return null;
+                if (!ShouldAutoResyncDrift(swiftMode, driftResyncEnv)) return null;
                 double wait = keys.All(x => x == "nodeConfigs") ? NodeConfigsResyncSeconds : DriftResyncSeconds;
                 return (driftAge >= wait && cooldownAge >= ResyncCooldownSeconds) ? "drift" : null;
             }
@@ -5973,19 +6052,20 @@ namespace MPFever
         void CheckResync(List<string> keys, int n)
         {
             if (resyncing || autotest) return;
+            bool swiftDriftWarn = SwiftModeActive && CurrentSwiftSpec.DriftWarnOnly;
             string k = string.Join(",", keys.OrderBy(x => x));
             if (keys.Count == 0) { diffStreak = 0; lastDiffKeys = ""; driftSince = -1; return; }
             if (keys.All(DriftParts.Contains))
             {
-                // simulation drift only: reload once it has lasted DriftResyncSeconds (suppressed in PrivateFast Option B)
+                // simulation drift only: reload once it has lasted DriftResyncSeconds (suppressed in Swift Option B)
                 diffStreak = 0; lastDiffKeys = "";
                 if (driftSince < 0) driftSince = Now;
-                if (DecideResync(keys, 0, Now - driftSince, Now - lastResync, PrivateFastActive, Environment.GetEnvironmentVariable("MPFEVER_DRIFTRESYNC")) != "drift")
+                if (DecideResync(keys, 0, Now - driftSince, Now - lastResync, swiftDriftWarn, Environment.GetEnvironmentVariable("MPFEVER_DRIFTRESYNC")) != "drift")
                     return;
                 driftSince = -1;
                 int others; lock (players) others = players.Count(p => p != hostName);
                 if (others == 0) return;
-                resyncing = true;
+                BeginResyncState();
                 new Thread(() => Resync(T("dérive de la simulation : ", "simulation drift: ") + k)) { IsBackground = true, Name = "Resync" }.Start();
                 return;
             }
@@ -5999,12 +6079,20 @@ namespace MPFever
                 if (diffStreak == 2) Log.Warn(F("Écart persistant ({0}) : resynchronisation possible dans {1:0} s", "Persistent difference ({0}): resynchronisation possible in {1:0} s", k, ResyncCooldownSeconds - (Now - lastResync)));
                 return;
             }
-            if (DecideResync(keys, diffStreak, 0, Now - lastResync, PrivateFastActive, Environment.GetEnvironmentVariable("MPFEVER_DRIFTRESYNC")) != "hard")
+            if (DecideResync(keys, diffStreak, 0, Now - lastResync, swiftDriftWarn, Environment.GetEnvironmentVariable("MPFEVER_DRIFTRESYNC")) != "hard")
                 return;
             int remote; lock (players) remote = players.Count(p => p != hostName);
             if (remote == 0) return;
-            resyncing = true;
+            BeginResyncState();
             new Thread(() => Resync(k)) { IsBackground = true, Name = "Resync" }.Start();
+        }
+
+        void BeginResyncState()
+        {
+            resyncStage = "saving";
+            resyncPct = -1;
+            resyncing = true;
+            PublishStatusNow();
         }
 
         void Resync(string reason)
@@ -6021,6 +6109,9 @@ namespace MPFever
             var t0 = DateTime.UtcNow;
             try
             {
+                resyncStage = "saving";
+                resyncPct = -1;
+                PublishStatusNow();
                 Log.W(F("=== Resynchronisation n°{0} sur la partie de l'hôte (écart : {1}) ===", "=== Resynchronisation #{0} on the host's game (difference: {1}) ===", id, reason));
                 // (0.7.13, #161/#166: the differences of a 274 MB savegame took 9 s to work out after the save: the base decompressed,
                 // then the new savegame, then both compared) The base is decompressed from now on, while the games stop and the host
@@ -6101,11 +6192,26 @@ namespace MPFever
                     }
                 }
                 // (the whole game to the others at once; the differences worked out meanwhile)
+                resyncStage = "sending";
+                resyncPct = 0;
+                PublishStatusNow();
                 var viaDelta = DeltaPeers(all);
                 SendSave(id, bytes, sha, all.Where(n => !viaDelta.Contains(n)));
                 SendDeltas(id, bytes, sha, viaDelta, Taken(ref baseEarly), earlySha, earlyPath);
+                if (Volatile.Read(ref resyncActiveSends) == 0 && resyncStage == "sending")
+                {
+                    resyncStage = "loading";
+                    resyncPct = -1;
+                    PublishStatusNow();
+                }
                 KeepDeltaBase(bytes, sha);
                 bool back = WaitUntil(() => { if (resyncAbort) return true; lock (resyncWaiting) return resyncWaiting.Count == 0; }, 600);
+                if (resyncStage != "loading")
+                {
+                    resyncStage = "loading";
+                    resyncPct = -1;
+                    PublishStatusNow();
+                }
                 if (resyncAbort) { lock (resyncWaiting) if (resyncWaiting.Count > 0) Log.Warn(T("Resynchronisation interrompue (arrêt ou redémarrage du serveur) : on n'attend plus ", "Resynchronisation cut short (the server stops or restarts): no longer waiting for ") + string.Join(", ", resyncWaiting)); }
                 else if (!back) { lock (resyncWaiting) Log.Warn(T("Resynchronisation : sans nouvelles de ", "Resynchronisation: no news from ") + string.Join(", ", resyncWaiting) + T(" (on reprend quand même).", " (resuming anyway).")); }
                 saveCancel = id;   // (a player still receiving it would hold everybody's messages up: it gets the next one)
@@ -6130,6 +6236,9 @@ namespace MPFever
                 resyncDropping = false;
                 resyncSending = false;
                 resyncing = false;
+                resyncStage = "";
+                resyncPct = -1;
+                PublishStatusNow();
                 if (wasDropping) BroadcastSession();
                 SetSpeed(prevSpeed, T("fin de resynchronisation", "end of resynchronisation"));
             }
@@ -6154,19 +6263,32 @@ namespace MPFever
                     continue;
                 }
                 var p = peer;
+                Interlocked.Increment(ref resyncActiveSends);
                 new Thread(() =>
                 {
-                    var t0 = DateTime.UtcNow;
-                    // (a newer game is being sent, or this one's wait is over: the rest would only hold the others up)
-                    if (!SendParts(p, id, bytes.Length, i =>
+                    try
                     {
-                        int len = Math.Min(ResyncChunk, bytes.Length - i * ResyncChunk);
-                        return Msg.MakeBinary("resync_bin", hostName, "[\"id\"]=" + id + ",[\"i\"]=" + i + ",[\"n\"]=" + parts + ",[\"sha\"]=" + LuaLit.Quote(sha), bytes, i * ResyncChunk, len);
-                    }, out int links)) return;
-                    double s = Math.Max(0.1, (DateTime.UtcNow - t0).TotalSeconds);
-                    lock (peerSpeed) peerSpeed[BaseName(p.Name)] = bytes.Length / 1048576.0 / s;
-                    Log.W(F("{0} : partie envoyée ({1:0.0} Mo en {2:0} s, {3:0.0} Mo/s)", "{0}: game sent ({1:0.0} MB in {2:0} s, {3:0.0} MB/s)", p.Name, bytes.Length / 1048576.0, s, bytes.Length / 1048576.0 / s)
-                        + (links > 0 ? F(" par {0} connexions Steam", " over {0} Steam connections", links) : ""));
+                        var t0 = DateTime.UtcNow;
+                        // (a newer game is being sent, or this one's wait is over: the rest would only hold the others up)
+                        if (!SendParts(p, id, bytes.Length, i =>
+                        {
+                            int len = Math.Min(ResyncChunk, bytes.Length - i * ResyncChunk);
+                            return Msg.MakeBinary("resync_bin", hostName, "[\"id\"]=" + id + ",[\"i\"]=" + i + ",[\"n\"]=" + parts + ",[\"sha\"]=" + LuaLit.Quote(sha), bytes, i * ResyncChunk, len);
+                        }, out int links)) return;
+                        double s = Math.Max(0.1, (DateTime.UtcNow - t0).TotalSeconds);
+                        lock (peerSpeed) peerSpeed[BaseName(p.Name)] = bytes.Length / 1048576.0 / s;
+                        Log.W(F("{0} : partie envoyée ({1:0.0} Mo en {2:0} s, {3:0.0} Mo/s)", "{0}: game sent ({1:0.0} MB in {2:0} s, {3:0.0} MB/s)", p.Name, bytes.Length / 1048576.0, s, bytes.Length / 1048576.0 / s)
+                            + (links > 0 ? F(" par {0} connexions Steam", " over {0} Steam connections", links) : ""));
+                    }
+                    finally
+                    {
+                        if (Interlocked.Decrement(ref resyncActiveSends) == 0 && resyncing && resyncStage == "sending")
+                        {
+                            resyncStage = "loading";
+                            resyncPct = -1;
+                            PublishStatusNow();
+                        }
+                    }
                 }) { IsBackground = true, Name = "Save to " + p.Name }.Start();
             }
         }
@@ -6270,16 +6392,29 @@ namespace MPFever
             foreach (var peer in want)
             {
                 var p = peer;
+                Interlocked.Increment(ref resyncActiveSends);
                 new Thread(() =>
                 {
-                    var t0 = DateTime.UtcNow;
-                    if (!SendParts(p, id, delta.Length, i =>
+                    try
                     {
-                        int len = Math.Min(ResyncChunk, delta.Length - i * ResyncChunk);
-                        return Msg.MakeBinary("delta_bin", hostName, "[\"id\"]=" + id + ",[\"i\"]=" + i + ",[\"n\"]=" + parts + ",[\"sha\"]=" + LuaLit.Quote(sha) + ",[\"base\"]=" + LuaLit.Quote(baseSha), delta, i * ResyncChunk, len);
-                    }, out int links)) return;
-                    Log.W(F("{0} : différences envoyées ({1:0.0} Mo en {2:0} s)", "{0}: differences sent ({1:0.0} MB in {2:0} s)", p.Name, delta.Length / 1048576.0, (DateTime.UtcNow - t0).TotalSeconds)
-                        + (links > 0 ? F(" par {0} connexions Steam", " over {0} Steam connections", links) : ""));
+                        var t0 = DateTime.UtcNow;
+                        if (!SendParts(p, id, delta.Length, i =>
+                        {
+                            int len = Math.Min(ResyncChunk, delta.Length - i * ResyncChunk);
+                            return Msg.MakeBinary("delta_bin", hostName, "[\"id\"]=" + id + ",[\"i\"]=" + i + ",[\"n\"]=" + parts + ",[\"sha\"]=" + LuaLit.Quote(sha) + ",[\"base\"]=" + LuaLit.Quote(baseSha), delta, i * ResyncChunk, len);
+                        }, out int links)) return;
+                        Log.W(F("{0} : différences envoyées ({1:0.0} Mo en {2:0} s)", "{0}: differences sent ({1:0.0} MB in {2:0} s)", p.Name, delta.Length / 1048576.0, (DateTime.UtcNow - t0).TotalSeconds)
+                            + (links > 0 ? F(" par {0} connexions Steam", " over {0} Steam connections", links) : ""));
+                    }
+                    finally
+                    {
+                        if (Interlocked.Decrement(ref resyncActiveSends) == 0 && resyncing && resyncStage == "sending")
+                        {
+                            resyncStage = "loading";
+                            resyncPct = -1;
+                            PublishStatusNow();
+                        }
+                    }
                 }) { IsBackground = true, Name = "Delta to " + p.Name }.Start();
             }
         }
@@ -6317,11 +6452,34 @@ namespace MPFever
         {
             int parts = (size + ResyncChunk - 1) / ResyncChunk;
             int done = 0;
+            int lastPubPct = -1;
+            double lastPubAt = -1e9;
             void Tick()
             {
-                if (!shown) return;
-                int pct = PartsPct(Interlocked.Increment(ref done), parts);
-                lock (sendPct) sendPct[p.Name] = pct;
+                int curDone = Interlocked.Increment(ref done);
+                int pct = PartsPct(curDone, parts);
+                bool pub = false;
+                int overall = pct;
+                lock (sendPct)
+                {
+                    if (shown) sendPct[p.Name] = pct;
+                    overall = sendPct.Count > 0 ? (int)sendPct.Values.Average() : pct;
+                    if (resyncing && resyncStage == "sending")
+                    {
+                        double now = Now;
+                        if (overall >= 100 || lastPubPct < 0 || Math.Abs(overall - lastPubPct) >= 10 || now - lastPubAt >= 0.25)
+                        {
+                            lastPubPct = overall;
+                            lastPubAt = now;
+                            pub = true;
+                        }
+                    }
+                }
+                if (pub)
+                {
+                    resyncPct = overall;
+                    PublishStatusNow();
+                }
             }
             if (shown) lock (sendPct) sendPct[p.Name] = 0;
             bool Stopped() => saveCancel >= id || resyncBytesId != id || relay == null;
@@ -6425,6 +6583,23 @@ namespace MPFever
 #pragma warning restore CS0649
         [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool GlobalMemoryStatusEx(ref MemStatusEx m);
 
+        static bool TryGetSystemRamMb(out long availMb, out long totalMb)
+        {
+            availMb = -1; totalMb = -1;
+            try
+            {
+                var m = new MemStatusEx { Length = (uint)System.Runtime.InteropServices.Marshal.SizeOf(typeof(MemStatusEx)) };
+                if (GlobalMemoryStatusEx(ref m))
+                {
+                    availMb = (long)(m.AvailPhys >> 20);
+                    totalMb = (long)(m.TotalPhys >> 20);
+                    return true;
+                }
+            }
+            catch { }
+            return false;
+        }
+
         static long LauncherPrivateMb() { using (var p = Process.GetCurrentProcess()) return p.PrivateMemorySize64 >> 20; }
 
         /// <summary>(0.7.13, #161/#166) The launcher's own memory and the PC's free memory, for the log: "launcher 3120 MB private,
@@ -6433,14 +6608,48 @@ namespace MPFever
 
         static string MemText(long privateMb)
         {
-            string ram = "RAM free ?";
+            string ram = TryGetSystemRamMb(out long availMb, out long totalMb)
+                ? "RAM free " + availMb + " of " + totalMb + " MB"
+                : "RAM free ?";
+            return "launcher " + privateMb + " MB private, " + ram;
+        }
+
+        double lastRamAt = -1e9;
+        string cachedRamDisplay = "—";
+        string GameRamDisplay()
+        {
+            if (gameClosed) return "—";
+            double now = Now;
+            if (now - lastRamAt < 1.5) return cachedRamDisplay;
+            lastRamAt = now;
+            var g = hostGame ?? menuGame ?? games.FirstOrDefault(x => x != null && x.GameRunning);
+            long wsMb = g != null ? g.GetWorkingSetMb() : -1;
+            if (wsMb <= 0)
+            {
+                cachedRamDisplay = "—";
+                return cachedRamDisplay;
+            }
+            if (TryGetSystemRamMb(out _, out long totalMb) && totalMb > 0)
+                cachedRamDisplay = string.Format(CultureInfo.InvariantCulture, "{0:0.0} GB / {1:0} GB", wsMb / 1024.0, Math.Max(1, Math.Round(totalMb / 1024.0)));
+            else
+                cachedRamDisplay = string.Format(CultureInfo.InvariantCulture, "{0:0.0} GB", wsMb / 1024.0);
+            return cachedRamDisplay;
+        }
+
+        internal static string GetLatestSessionLogPath()
+        {
             try
             {
-                var m = new MemStatusEx { Length = (uint)System.Runtime.InteropServices.Marshal.SizeOf(typeof(MemStatusEx)) };
-                if (GlobalMemoryStatusEx(ref m)) ram = "RAM free " + (m.AvailPhys >> 20) + " of " + (m.TotalPhys >> 20) + " MB";
+                var dir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "logs");
+                if (!Directory.Exists(dir)) return null;
+                var best = new DirectoryInfo(dir)
+                    .GetFiles("launcher-*.log")
+                    .OrderByDescending(f => f.LastWriteTimeUtc)
+                    .ThenByDescending(f => f.Name, StringComparer.Ordinal)
+                    .FirstOrDefault();
+                return best?.FullName;
             }
-            catch { }
-            return "launcher " + privateMb + " MB private, " + ram;
+            catch { return null; }
         }
 
         /// <summary>(0.7.13, #161/#166: a resynchronisation lasts until the slowest PC's game has loaded the savegame, 248 s on a

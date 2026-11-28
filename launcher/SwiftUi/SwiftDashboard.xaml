@@ -214,6 +214,85 @@
       </Setter>
     </Style>
 
+    <!-- Compact Pill Filter / Toggle Button (Tag="active" highlights selected filter/toggle) -->
+    <Style x:Key="FilterPillBtn" TargetType="Button">
+      <Setter Property="Foreground" Value="#8E9BB2"/>
+      <Setter Property="FontWeight" Value="Medium"/>
+      <Setter Property="FontSize" Value="11.5"/>
+      <Setter Property="Height" Value="26"/>
+      <Setter Property="Padding" Value="10,0"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Bd"
+                    Background="#0D111A"
+                    BorderBrush="#1C2538"
+                    BorderThickness="1"
+                    CornerRadius="13"
+                    Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="Tag" Value="active">
+                <Setter TargetName="Bd" Property="Background" Value="#1B2A47"/>
+                <Setter TargetName="Bd" Property="BorderBrush" Value="#3B82F6"/>
+                <Setter Property="Foreground" Value="#93C5FD"/>
+              </Trigger>
+              <MultiTrigger>
+                <MultiTrigger.Conditions>
+                  <Condition Property="IsMouseOver" Value="True"/>
+                  <Condition Property="Tag" Value="{x:Null}"/>
+                </MultiTrigger.Conditions>
+                <Setter TargetName="Bd" Property="Background" Value="{StaticResource RaisedBrush}"/>
+                <Setter Property="Foreground" Value="#ECF0F7"/>
+              </MultiTrigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- Summary Action Button (Tag="highlight" adds subtle accent border & tint after long sessions) -->
+    <Style x:Key="SummaryBtnStyle" TargetType="Button">
+      <Setter Property="Foreground" Value="#8E9BB2"/>
+      <Setter Property="FontWeight" Value="Medium"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Padding" Value="12,0"/>
+      <Setter Property="Height" Value="28"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Bd"
+                    Background="Transparent"
+                    BorderBrush="Transparent"
+                    BorderThickness="1"
+                    CornerRadius="14"
+                    Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="Tag" Value="highlight">
+                <Setter TargetName="Bd" Property="Background" Value="#182847"/>
+                <Setter TargetName="Bd" Property="BorderBrush" Value="#3B82F6"/>
+                <Setter Property="Foreground" Value="#93C5FD"/>
+              </Trigger>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Bd" Property="Background" Value="{StaticResource RaisedBrush}"/>
+                <Setter Property="Foreground" Value="#ECF0F7"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="Bd" Property="Background" Value="{StaticResource RaisedHoverBrush}"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
     <!-- Footer Link Button -->
     <Style x:Key="LinkBtn" TargetType="Button">
       <Setter Property="Foreground" Value="#3B82F6"/>
@@ -390,7 +469,9 @@
     <Grid Grid.Row="2" Margin="24,8,24,16">
       <Grid.RowDefinitions>
         <RowDefinition Height="108"/>
-        <RowDefinition Height="14"/>
+        <RowDefinition Height="10"/>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="12"/>
         <RowDefinition Height="*"/>
       </Grid.RowDefinitions>
 
@@ -480,10 +561,55 @@
         </Border>
       </Grid>
 
+      <!-- Performance & Health Strip (Fast/Audit, Stability, Game RAM, Profile Switcher, Recent Hosts) -->
+      <Border Grid.Row="2" Background="{StaticResource SurfaceBrush}" CornerRadius="14" Padding="14,7">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+          </Grid.ColumnDefinitions>
+
+          <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <TextBlock Text="FAST / AUDIT" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource FaintBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+              <TextBlock x:Name="PerfTxt" Text="— / —" FontFamily="Cascadia Mono, Consolas, Segoe UI" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" VerticalAlignment="Center"/>
+            </StackPanel>
+
+            <Border Width="1" Height="16" Background="#1E293B" Margin="14,0" VerticalAlignment="Center"/>
+
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <TextBlock Text="STABILITY" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource FaintBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+              <TextBlock x:Name="StabilityTxt" Text="—" FontSize="12" FontWeight="Medium" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
+
+            <Border Width="1" Height="16" Background="#1E293B" Margin="14,0" VerticalAlignment="Center"/>
+
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <TextBlock Text="GAME RAM" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource FaintBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+              <TextBlock x:Name="RamTxt" Text="—" FontFamily="Cascadia Mono, Consolas, Segoe UI" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" VerticalAlignment="Center"/>
+            </StackPanel>
+          </StackPanel>
+
+          <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+            <Border x:Name="ProfileSwitcher" Background="{StaticResource SunkenBrush}" CornerRadius="16" Padding="3" Margin="0,0,8,0" VerticalAlignment="Center">
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Button x:Name="ProfVanillaBtn" Style="{StaticResource SpeedBtn}" Content="Vanilla" Height="26" MinWidth="54" FontSize="11.5" Padding="10,0"/>
+                <Button x:Name="ProfRelaxedBtn" Style="{StaticResource SpeedBtn}" Content="Relaxed" Height="26" MinWidth="58" FontSize="11.5" Padding="10,0" Margin="2,0,0,0"/>
+                <Button x:Name="ProfSwiftBtn" Style="{StaticResource SpeedBtn}" Content="Swift" Height="26" MinWidth="50" FontSize="11.5" Padding="10,0" Margin="2,0,0,0"/>
+              </StackPanel>
+            </Border>
+
+            <Button x:Name="RecentHostsBtn" Style="{StaticResource GhostBtn}" Content="Recent Hosts ▾" Height="30" Padding="12,0" FontSize="11.5" VerticalAlignment="Center"/>
+          </StackPanel>
+        </Grid>
+      </Border>
+
       <!-- Borderless Bento Activity Log Card + Sunken Console Well -->
-      <Border Grid.Row="2" Background="{StaticResource SurfaceBrush}" CornerRadius="18" Padding="18,14,18,16">
+      <Border Grid.Row="4" Background="{StaticResource SurfaceBrush}" CornerRadius="18" Padding="18,14,18,16">
         <Grid>
           <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="8"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="10"/>
             <RowDefinition Height="*"/>
@@ -502,6 +628,7 @@
               </Border>
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+              <Button x:Name="SummaryBtn" Style="{StaticResource SummaryBtnStyle}" Content="Summary" Margin="4,0,0,0"/>
               <Button x:Name="FolderBtn" Style="{StaticResource GhostBtn}" Content="Logs folder" Margin="4,0,0,0"/>
               <Button x:Name="CopyBtn" Style="{StaticResource GhostBtn}" Content="Copy" Margin="4,0,0,0"/>
               <Button x:Name="ClearBtn" Style="{StaticResource GhostBtn}" Content="Clear" Margin="4,0,0,0"/>
@@ -509,8 +636,35 @@
             </StackPanel>
           </Grid>
 
+          <!-- Log Filters, Search & Collapse Toolbar -->
+          <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*"/>
+              <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+              <Button x:Name="FilterAllBtn" Style="{StaticResource FilterPillBtn}" Content="All" Tag="active"/>
+              <Button x:Name="FilterSyncBtn" Style="{StaticResource FilterPillBtn}" Content="Sync &amp; Resync" Margin="6,0,0,0"/>
+              <Button x:Name="FilterWarnBtn" Style="{StaticResource FilterPillBtn}" Content="Warnings &amp; Errors" Margin="6,0,0,0"/>
+              <Button x:Name="FilterChatBtn" Style="{StaticResource FilterPillBtn}" Content="Chat" Margin="6,0,0,0"/>
+              <Button x:Name="CollapseBtn" Style="{StaticResource FilterPillBtn}" Content="Collapse" Margin="12,0,0,0" ToolTip="Collapse consecutive repeating lines"/>
+            </StackPanel>
+
+            <Border Grid.Column="1" Background="#0D111A" BorderBrush="#1C2538" BorderThickness="1" CornerRadius="13" Height="26" Width="220" Padding="10,0,4,0" VerticalAlignment="Center">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*"/>
+                  <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="SearchPlaceholder" Grid.Column="0" Text="Search logs..." FontSize="11.5" Foreground="{StaticResource FaintBrush}" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                <TextBox x:Name="LogSearchBox" Grid.Column="0" Background="Transparent" BorderThickness="0" Foreground="{StaticResource TextBrush}" CaretBrush="#60A5FA" FontSize="11.5" VerticalContentAlignment="Center" Padding="0"/>
+                <Button x:Name="ClearSearchBtn" Grid.Column="1" Style="{StaticResource GhostBtn}" Content="×" Width="20" Height="20" Padding="0" FontSize="12" Visibility="Collapsed" VerticalAlignment="Center"/>
+              </Grid>
+            </Border>
+          </Grid>
+
           <!-- Sunken Virtualized Console Well (14px nested radius, borderless) -->
-          <Border Grid.Row="2" Background="{StaticResource SunkenBrush}" CornerRadius="14" Padding="12,10,6,10">
+          <Border Grid.Row="4" Background="{StaticResource SunkenBrush}" CornerRadius="14" Padding="12,10,6,10">
             <ListBox x:Name="LogList"
                      Background="Transparent"
                      BorderThickness="0"

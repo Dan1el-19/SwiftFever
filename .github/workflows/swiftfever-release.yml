@@ -66,7 +66,7 @@ jobs:
 
           if [ -n "$INPUT_VERSION" ] || [ "$INPUT_BUMP" = "auto" ]; then
             if [ "$REF_TYPE" != "branch" ]; then
-              echo "Automated version bump must be started from a branch (e.g. private-fast), or select bump=none." >&2
+              echo "Automated version bump must be started from a branch (e.g. swift), or select bump=none." >&2
               exit 1
             fi
             git config user.name "github-actions[bot]"
@@ -239,7 +239,7 @@ jobs:
           body = textwrap.dedent(f"""\
           ## SwiftFever {v}
 
-          Performance-optimized multiplayer fork of [MPFever](https://github.com/dkdknight/MPFever) featuring the Midnight Cobalt Bento launcher, ultra-compact in-game HUD, and `Private Fast` sync tuning.
+          Performance-optimized multiplayer fork of [MPFever](https://github.com/dkdknight/MPFever) featuring the Midnight Cobalt Bento launcher, ultra-compact in-game HUD, and `Vanilla` / `Relaxed` / `Swift` performance profiles.
 
           ### Downloads
           - **`MPFever-{v}.zip`** — Main package for players (extract and run `MPFever.exe`).

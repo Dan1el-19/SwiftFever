@@ -281,6 +281,10 @@ local function install()
 			if U.logged < 30 then U.logged = U.logged + 1; log("untracked command sent natively: " .. C.dump(cmd):sub(1, 160)) end
 			return O.sendCommand(cmd, cb, progress)
 		end
+		if U.sfBeforeSendCommand then
+			local okSf, blocked = pcall(U.sfBeforeSendCommand, tag, cb, cmd)
+			if okSf and blocked then return end
+		end
 		-- (0.7.0) a debug command (api.cmd.debug: a person's state, a stock's cargo...) is applied on this game only. A mod that
 		-- sends one changed this game's world alone (Just More Weather sets people's states every frame): refused in a session.
 		-- Anything else (the game's own debug tools) goes to the engine as before. MPFEVER_MODAUTO=0: as before
@@ -1644,7 +1648,7 @@ end
 
 local function pollStatus()
 	local now = os.clock()
-	if U.statusAt and now - U.statusAt < 0.5 then return end
+	if U.statusAt and now - U.statusAt < 0.15 then return end
 	U.statusAt = now
 	local f = C.IO.open(C.DIR .. C.BS .. "mp_status.txt", "rb")
 	if not f then return end
@@ -1668,6 +1672,7 @@ local function pollStatus()
 		end
 	end
 	U.status = st
+	if U.sfOnStatus then pcall(U.sfOnStatus, st) end
 	U.statusVersion = (U.statusVersion or 0) + 1
 end
 
@@ -2931,7 +2936,7 @@ U.loadPrefs = function()
 		end
 	end
 	read(C.DIR .. C.BS .. "ui_prefs.txt", { open = true, tab = true, compact = true, pinned = true, hubpage = true, hubsize = true })
-	read(C.DIR .. C.BS .. ".." .. C.BS .. "ui_prefs.txt", { autoopen = true, aichat = true, dots = true, vdots = true, oldmenus = true, hubk = true, hubu = true })
+	read(C.DIR .. C.BS .. ".." .. C.BS .. "ui_prefs.txt", { autoopen = true, aichat = true, dots = true, vdots = true, oldmenus = true, buildsafe = true, hubk = true, hubu = true })
 	U.prefs = p
 	U.tab = U.tab or p.tab or "session"
 	U.compact = p.compact == "1"
@@ -2952,6 +2957,7 @@ U.saveGlobalPrefs = function()
 	local f = C.IO.open(C.DIR .. C.BS .. ".." .. C.BS .. "ui_prefs.txt", "wb")
 	if f then f:write("autoopen=" .. tostring(p.autoopen or "1") .. C.NL .. "aichat=" .. tostring(p.aichat or "1") .. C.NL .. "dots=" .. tostring(p.dots or "1") .. C.NL
 		.. (p.vdots ~= nil and ("vdots=" .. tostring(p.vdots) .. C.NL) or "") .. (p.oldmenus == "1" and ("oldmenus=1" .. C.NL) or "")
+		.. (p.buildsafe ~= nil and ("buildsafe=" .. tostring(p.buildsafe) .. C.NL) or "")
 		.. (p.hubk ~= nil and ("hubk=" .. tostring(p.hubk) .. C.NL) or "") .. (p.hubu ~= nil and ("hubu=" .. tostring(p.hubu) .. C.NL) or "")); f:close() end
 end
 U.saveAutoOpen = function(on)
@@ -6833,6 +6839,7 @@ local function installSession(react, builtin)
 				playerCount = playerCount, playerLine = playerLine,
 				requestInvite = requestInvite, requestReport = requestReport,
 				sendLine = sendLine, myChatName = myChatName, sendChat = sendChat,
+				react = react, builtin = builtin, defaultWindowApi = defaultWindowApi,
 			})
 			if not okS then log("swiftfever UI hook failed: " .. tostring(errS)) end
 		end

@@ -1,0 +1,228 @@
+name: SwiftFever Upstream Sync
+
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      publish_mode:
+        description: "How to publish a clean verified upstream sync"
+        type: choice
+        options:
+          - pr_or_draft
+          - auto_release
+        default: pr_or_draft
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+jobs:
+  detect-and-rebase:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      status: ${{ steps.sync.outputs.status }}
+      version: ${{ steps.sync.outputs.version }}
+      sync_branch: ${{ steps.sync.outputs.sync_branch }}
+      upstream_sha: ${{ steps.sync.outputs.upstream_sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: swift
+          fetch-depth: 0
+
+      - name: Detect upstream changes and attempt trial rebase
+        id: sync
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          git fetch origin main:refs/remotes/origin/main || true
+          git fetch https://github.com/dkdknight/MPFever.git main:refs/remotes/upstream/main
+
+          UPSTREAM_SHA="$(git rev-parse refs/remotes/upstream/main)"
+
+          if git show-ref --verify --quiet refs/remotes/origin/main; then
+            COUNT="$(git rev-list --count origin/main..upstream/main)"
+            if [ "$COUNT" = "0" ]; then
+              echo "No new commits on dkdknight/MPFever main."
+              echo "status=noop" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            LOG_RANGE="origin/main..refs/remotes/upstream/main"
+            DISPLAY_RANGE="$(git rev-parse --short origin/main)..$(git rev-parse --short refs/remotes/upstream/main)"
+          else
+            if git merge-base --is-ancestor refs/remotes/upstream/main origin/swift; then
+              echo "upstream/main is already an ancestor of origin/swift."
+              echo "status=noop" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            BASE="$(git merge-base origin/swift refs/remotes/upstream/main || true)"
+            if [ -n "$BASE" ]; then
+              LOG_RANGE="${BASE}..refs/remotes/upstream/main"
+              DISPLAY_RANGE="$(git rev-parse --short "$BASE")..$(git rev-parse --short refs/remotes/upstream/main)"
+            else
+              LOG_RANGE="refs/remotes/upstream/main"
+              DISPLAY_RANGE="$(git rev-parse --short refs/remotes/upstream/main)"
+            fi
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git checkout -B sync/work origin/swift
+
+          if ! git rebase refs/remotes/upstream/main; then
+            git diff --name-only --diff-filter=U > /tmp/conflict_files.txt
+            git log --oneline "$LOG_RANGE" > /tmp/upstream_commits.txt
+            git rebase --abort
+
+            python3 tools/swiftfever_sync.py format-conflict \
+              --range "$DISPLAY_RANGE" \
+              --files-file /tmp/conflict_files.txt \
+              --commits-file /tmp/upstream_commits.txt \
+              --out /tmp/conflict_issue.md
+
+            gh label create "upstream-sync" \
+              --color "D93F0B" \
+              --description "Upstream MPFever sync conflict" \
+              --force || true
+
+            ISSUE_TITLE="Upstream sync conflict with dkdknight/MPFever"
+            ISSUE_NUM="$(gh issue list --state open --limit 50 --json number,title --jq ".[] | select(.title == \"${ISSUE_TITLE}\") | .number" | head -n1)"
+            if [ -n "$ISSUE_NUM" ]; then
+              gh issue edit "$ISSUE_NUM" --body-file /tmp/conflict_issue.md --add-label "upstream-sync"
+            else
+              gh issue create --title "$ISSUE_TITLE" --body-file /tmp/conflict_issue.md --label "upstream-sync"
+            fi
+
+            echo "status=conflict" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          UPSTREAM_VER="$(git show refs/remotes/upstream/main:build.bat | python3 -c 'import sys; from tools.swiftfever_sync import read_version_from_text; print(read_version_from_text(sys.stdin.read()))')"
+          FORK_VER="$(git show origin/swift:build.bat | python3 -c 'import sys; from tools.swiftfever_sync import read_version_from_text; print(read_version_from_text(sys.stdin.read()))')"
+          NEW_VER="$(python3 tools/swiftfever_sync.py next-version --upstream-ver "$UPSTREAM_VER" --fork-ver "$FORK_VER")"
+
+          git log --pretty=format:%s "$LOG_RANGE" > /tmp/upstream_commits.txt
+          python3 tools/swiftfever_sync.py apply-version "$NEW_VER" \
+            --upstream-ver "$UPSTREAM_VER" \
+            --commits-file /tmp/upstream_commits.txt
+
+          git add build.bat launcher/MainForm.cs mod/mpfever_1/content/mpfever_common.lua docs/CHANGELOG.txt
+          git commit -m "Sync upstream MPFever (v${NEW_VER})"
+
+          SYNC_BRANCH="sync/upstream-${NEW_VER}"
+          git push origin "HEAD:refs/heads/${SYNC_BRANCH}" --force
+
+          {
+            echo "status=clean"
+            echo "version=${NEW_VER}"
+            echo "sync_branch=${SYNC_BRANCH}"
+            echo "upstream_sha=${UPSTREAM_SHA}"
+          } >> "$GITHUB_OUTPUT"
+
+  verify:
+    needs: detect-and-rebase
+    if: needs.detect-and-rebase.outputs.status == 'clean'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.detect-and-rebase.outputs.sync_branch }}
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Lua for the tests
+        run: python -m pip install lupa==2.8
+
+      - name: Build, test, pack
+        shell: pwsh
+        run: |
+          cmd /c build.bat 2>&1 | Tee-Object -FilePath build.log
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Upload game archives
+        uses: actions/upload-artifact@v7
+        with:
+          name: swiftfever-sync-${{ needs.detect-and-rebase.outputs.version }}
+          path: |
+            release/MPFever-${{ needs.detect-and-rebase.outputs.version }}.zip
+            release/MPFever-${{ needs.detect-and-rebase.outputs.version }}-server.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: [detect-and-rebase, verify]
+    if: needs.detect-and-rebase.outputs.status == 'clean'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Download verified game archives
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.detect-and-rebase.outputs.sync_branch }}
+          fetch-depth: 0
+
+      - name: Publish PR/Draft or auto-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.detect-and-rebase.outputs.version }}
+          SYNC_BRANCH: ${{ needs.detect-and-rebase.outputs.sync_branch }}
+          UPSTREAM_SHA: ${{ needs.detect-and-rebase.outputs.upstream_sha }}
+          PUBLISH_MODE: ${{ inputs.publish_mode || 'pr_or_draft' }}
+        run: |
+          set -euo pipefail
+          TAG="v${VERSION}"
+          MAIN_ZIP="dist/MPFever-${VERSION}.zip"
+          SERVER_ZIP="dist/MPFever-${VERSION}-server.zip"
+          test -f "$MAIN_ZIP"
+          test -f "$SERVER_ZIP"
+
+          if [ "$PUBLISH_MODE" = "auto_release" ]; then
+            git push origin "${UPSTREAM_SHA}:refs/heads/main"
+            git push origin "HEAD:refs/heads/swift" --force-with-lease
+
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
+              git tag -d "$TAG"
+            fi
+            git tag -a "$TAG" -m "SwiftFever ${VERSION} (upstream sync)"
+            git push origin "refs/tags/${TAG}"
+
+            for num in $(gh issue list --state open --label "upstream-sync" --json number --jq '.[].number'); do
+              gh issue close "$num" --comment "Resolved automatically in upstream sync ${TAG}."
+            done
+          else
+            PR_BODY="Automated upstream sync from \`dkdknight/MPFever\` (\`${UPSTREAM_SHA}\`) verified on Windows (\`build.bat\`, Lua 5.2 tests, and \`MPFever.exe --selftest\`)."
+            PR_NUM="$(gh pr list --state open --base swift --head "$SYNC_BRANCH" --json number --jq '.[0].number // empty')"
+            if [ -n "$PR_NUM" ]; then
+              gh pr edit "$PR_NUM" --title "Sync upstream MPFever (${TAG})" --body "$PR_BODY"
+            else
+              gh pr create --base swift --head "$SYNC_BRANCH" --title "Sync upstream MPFever (${TAG})" --body "$PR_BODY"
+            fi
+
+            REL_NOTES="Draft release for verified upstream sync branch \`${SYNC_BRANCH}\` (\`${UPSTREAM_SHA}\`). Review and publish or merge PR to \`swift\`."
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              gh release upload "$TAG" "$MAIN_ZIP" "$SERVER_ZIP" --clobber
+              gh release edit "$TAG" --draft --title "SwiftFever ${VERSION} (Upstream Sync Draft)" --notes "$REL_NOTES"
+            else
+              gh release create "$TAG" "$MAIN_ZIP" "$SERVER_ZIP" \
+                --draft \
+                --target "$SYNC_BRANCH" \
+                --title "SwiftFever ${VERSION} (Upstream Sync Draft)" \
+                --notes "$REL_NOTES"
+            fi
+          fi

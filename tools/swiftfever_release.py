@@ -145,7 +145,7 @@ def main():
     ap.add_argument("--no-push", action="store_true", help="Update, commit, and tag locally without pushing")
     ap.add_argument("--files-only", action="store_true", help="Only update the 4 version files and exit")
     ap.add_argument("--allow-dirty", action="store_true", help="Allow uncommitted changes on tracked files")
-    ap.add_argument("--allow-branch", action="store_true", help="Allow releasing from branches other than private-fast")
+    ap.add_argument("--allow-branch", action="store_true", help="Allow releasing from branches other than swift")
     args = ap.parse_args()
 
     old_ver = current_version()
@@ -160,8 +160,8 @@ def main():
         raise SystemExit(f"Tag {tag} already exists locally")
 
     branch = run(["git", "branch", "--show-current"], check=False).stdout.strip()
-    if not args.files_only and not args.allow_branch and branch != "private-fast":
-        raise SystemExit(f"Expected branch 'private-fast' (current: '{branch or 'detached'}'); pass --allow-branch to override")
+    if not args.files_only and not args.allow_branch and branch != "swift":
+        raise SystemExit(f"Expected branch 'swift' (current: '{branch or 'detached'}'); pass --allow-branch to override")
 
     if not args.allow_dirty and not args.dry_run:
         d1 = run(["git", "diff", "--quiet"], check=False).returncode
