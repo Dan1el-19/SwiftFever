@@ -84,13 +84,6 @@ namespace MPFever
                 Pause = () => Pause(T("hôte", "host")),
                 SetSpeed = sp => SetSpeed(sp, T("hôte", "host")),
                 OpenSettings = OpenSettings,
-                SetAutoLaunch = on =>
-                {
-                    autoLaunchShown = false;
-                    autoLaunchBox.Checked = on;
-                    autoLaunchShown = true;
-                    SaveSetting("autolaunch", on ? "1" : "0");
-                },
                 CheckNow = () =>
                 {
                     if (relay == null || !started || resyncing || detRunning) return;
@@ -163,31 +156,47 @@ namespace MPFever
         void SyncSwiftWpf()
         {
             if (wpfHost == null || header == null) return;
-            bool showGuide = gameMissing || gameClosed || installing || waitingLaunch;
-            var guideColor = gameMissing ? Theme.Danger : installing ? Theme.Info : gameClosed ? Theme.Warning : Theme.Accent;
-            string guideText = (hint?.Text ?? "").Replace("\n\n", "  ").Replace("\n", " ");
+
+            // Compute launch/session button visibility directly from state (never from hidden WinForms controls,
+            // because Control.Visible returns false whenever any parent WinForms container is hidden).
+            bool player = !ServerMode && !autotest;
+            bool inSession = started || clients.Count > 0;
+            bool showBusy = player && installing;
+            bool showLaunch = player && waitingLaunch && !gameClosed;
+            bool showStart = !ServerMode && !gameClosed && !waitingLaunch && !installing && (ConnCardOn || !inSession);
+            bool showAgain = !ServerMode && gameClosed;
+            bool showSpeed = !(player && (waitingLaunch || installing) && !gameClosed);
+
+            // Show live role pill only during an active session/game menu (never show the idle READY badge).
+            bool activeRole = ServerMode || relay != null || clients.Count > 0 || menuMode;
+
+            // Only show the status pill for real notices (installing / game missing / game closed);
+            // never show the verbose "game no longer starts by itself" popup during waitingLaunch.
+            bool showGuide = gameMissing || gameClosed || installing;
+            var guideColor = gameMissing ? Theme.Danger : installing ? Theme.Info : Theme.Warning;
+            string guideText = showGuide ? (hint?.Text ?? "").Replace("\n\n", "  ").Replace("\n", " ") : "";
 
             var snap = new SwiftUiSnapshot
             {
                 BrandName = ForkBrand.AppName,
                 Subtitle = ForkBrand.Subtitle,
                 Version = Version,
-                RoleText = header.RoleText,
+                RoleText = activeRole ? header.RoleText : "",
                 RoleColor = header.RoleColor,
 
-                ShowBusy = busyBar.Visible,
-                ShowLaunch = launchBtn.Visible,
-                LaunchEnabled = launchBtn.Enabled,
+                ShowBusy = showBusy,
+                ShowLaunch = showLaunch,
+                LaunchEnabled = !installing,
                 LaunchText = launchBtn.Text,
 
-                ShowStart = startBtn.Visible,
+                ShowStart = showStart,
                 StartEnabled = startBtn.Enabled,
                 StartText = startBtn.Text,
 
-                ShowAgain = againBtn.Visible,
+                ShowAgain = showAgain,
                 AgainText = againBtn.Text,
 
-                ShowSpeed = pauseBtn.Visible,
+                ShowSpeed = showSpeed,
                 SpeedEnabled = pauseBtn.Enabled,
                 PauseText = pauseBtn.Text,
                 PauseActive = pauseBtn.Active,
@@ -201,9 +210,6 @@ namespace MPFever
                 ShowGuide = showGuide && !string.IsNullOrWhiteSpace(guideText),
                 GuideText = guideText,
                 GuideDotColor = guideColor,
-                ShowAutoLaunch = !ServerMode && !autotest && MenuModeDefault && (waitingLaunch || installing) && !gameClosed,
-                AutoLaunchChecked = autoLaunchBox.Checked,
-                AutoLaunchText = autoLaunchBox.Text,
 
                 Players = TileState(playersTile),
                 Speed = TileState(speedTile),

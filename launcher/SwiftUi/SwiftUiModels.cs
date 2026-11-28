@@ -62,9 +62,6 @@ namespace MPFever.SwiftUi
         public bool ShowGuide;
         public string GuideText = "";
         public System.Drawing.Color GuideDotColor;
-        public bool ShowAutoLaunch;
-        public bool AutoLaunchChecked;
-        public string AutoLaunchText = "";
 
         public SwiftTileState Players = new SwiftTileState();
         public SwiftTileState Speed = new SwiftTileState();
@@ -92,7 +89,6 @@ namespace MPFever.SwiftUi
         public Action Pause;
         public Action<int> SetSpeed;
         public Action OpenSettings;
-        public Action<bool> SetAutoLaunch;
         public Action CheckNow;
         public Action OpenLogsFolder;
         public Action ClearLogs;

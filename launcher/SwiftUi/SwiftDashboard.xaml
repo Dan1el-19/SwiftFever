@@ -10,68 +10,54 @@
              TextOptions.TextRenderingMode="ClearType">
 
   <UserControl.Resources>
-    <!-- Midnight Cobalt Neo-Minimalist Bento palette -->
+    <!-- Midnight Cobalt Neo-Minimalist Bento palette (matches Ui.cs / ForkBrand.cs) -->
     <SolidColorBrush x:Key="BgBrush" Color="#0A0D14"/>
     <SolidColorBrush x:Key="SunkenBrush" Color="#0D111A"/>
-    <SolidColorBrush x:Key="SurfaceBrush" Color="#121824"/>
+    <SolidColorBrush x:Key="SurfaceBrush" Color="#131926"/>
     <SolidColorBrush x:Key="SurfaceElevatedBrush" Color="#182030"/>
-    <SolidColorBrush x:Key="PillBrush" Color="#161D2C"/>
-    <SolidColorBrush x:Key="PillHoverBrush" Color="#1E293B"/>
-    <SolidColorBrush x:Key="BorderBrush" Color="#1E293B"/>
+    <SolidColorBrush x:Key="RaisedBrush" Color="#1B2335"/>
+    <SolidColorBrush x:Key="RaisedHoverBrush" Color="#242F47"/>
     <SolidColorBrush x:Key="SubtleBorderBrush" Color="#161E2E"/>
     <SolidColorBrush x:Key="AccentBrush" Color="#3B82F6"/>
     <SolidColorBrush x:Key="AccentHoverBrush" Color="#60A5FA"/>
-    <SolidColorBrush x:Key="AccentDeepBrush" Color="#2563EB"/>
+    <SolidColorBrush x:Key="AccentPressedBrush" Color="#2563EB"/>
     <SolidColorBrush x:Key="TextBrush" Color="#ECF0F7"/>
     <SolidColorBrush x:Key="MutedBrush" Color="#8E9BB2"/>
     <SolidColorBrush x:Key="FaintBrush" Color="#5A667D"/>
 
-    <LinearGradientBrush x:Key="PrimaryGradBrush" StartPoint="0,0" EndPoint="0,1">
+    <LinearGradientBrush x:Key="LogoBadgeBrush" StartPoint="0,0" EndPoint="1,1">
       <GradientStop Color="#3B82F6" Offset="0"/>
       <GradientStop Color="#2563EB" Offset="1"/>
     </LinearGradientBrush>
-    <LinearGradientBrush x:Key="PrimaryHoverBrush" StartPoint="0,0" EndPoint="0,1">
-      <GradientStop Color="#60A5FA" Offset="0"/>
-      <GradientStop Color="#3B82F6" Offset="1"/>
-    </LinearGradientBrush>
-    <LinearGradientBrush x:Key="SyncCardBrush" StartPoint="0,0" EndPoint="0,1">
-      <GradientStop Color="#192336" Offset="0"/>
-      <GradientStop Color="#131B2A" Offset="1"/>
-    </LinearGradientBrush>
-    <LinearGradientBrush x:Key="LogoBadgeBrush" StartPoint="0,0" EndPoint="1,1">
-      <GradientStop Color="#3B82F6" Offset="0"/>
-      <GradientStop Color="#1D4ED8" Offset="1"/>
-    </LinearGradientBrush>
 
-    <!-- Primary CTA Button -->
+    <!-- Primary Bento Capsule CTA Button -->
     <Style x:Key="PrimaryBtn" TargetType="Button">
       <Setter Property="Foreground" Value="#FFFFFF"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="FontSize" Value="13"/>
-      <Setter Property="Padding" Value="16,0"/>
-      <Setter Property="Height" Value="36"/>
+      <Setter Property="Padding" Value="18,0"/>
+      <Setter Property="Height" Value="38"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
             <Border x:Name="Bd"
-                    Background="{StaticResource PrimaryGradBrush}"
-                    BorderBrush="#60A5FA"
-                    BorderThickness="0,1,0,0"
-                    CornerRadius="9"
+                    Background="{StaticResource AccentBrush}"
+                    CornerRadius="19"
                     Padding="{TemplateBinding Padding}">
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Bd" Property="Background" Value="{StaticResource PrimaryHoverBrush}"/>
+                <Setter TargetName="Bd" Property="Background" Value="{StaticResource AccentHoverBrush}"/>
               </Trigger>
               <Trigger Property="IsPressed" Value="True">
-                <Setter TargetName="Bd" Property="Background" Value="#1D4ED8"/>
+                <Setter TargetName="Bd" Property="Background" Value="{StaticResource AccentPressedBrush}"/>
               </Trigger>
               <Trigger Property="IsEnabled" Value="False">
-                <Setter TargetName="Bd" Property="Opacity" Value="0.45"/>
+                <Setter TargetName="Bd" Property="Background" Value="{StaticResource SurfaceBrush}"/>
+                <Setter Property="Foreground" Value="{StaticResource FaintBrush}"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -79,36 +65,34 @@
       </Setter>
     </Style>
 
-    <!-- Secondary Pill Button -->
+    <!-- Secondary Bento Capsule Button (borderless elevated surface) -->
     <Style x:Key="SecondaryBtn" TargetType="Button">
       <Setter Property="Foreground" Value="#ECF0F7"/>
-      <Setter Property="FontWeight" Value="SemiBold"/>
-      <Setter Property="FontSize" Value="12.5"/>
-      <Setter Property="Padding" Value="13,0"/>
-      <Setter Property="Height" Value="36"/>
+      <Setter Property="FontWeight" Value="Medium"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Padding" Value="16,0"/>
+      <Setter Property="Height" Value="38"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
             <Border x:Name="Bd"
-                    Background="{StaticResource PillBrush}"
-                    BorderBrush="#25324A"
-                    BorderThickness="1"
-                    CornerRadius="9"
+                    Background="{StaticResource RaisedBrush}"
+                    CornerRadius="19"
                     Padding="{TemplateBinding Padding}">
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Bd" Property="Background" Value="{StaticResource PillHoverBrush}"/>
-                <Setter TargetName="Bd" Property="BorderBrush" Value="#334563"/>
+                <Setter TargetName="Bd" Property="Background" Value="{StaticResource RaisedHoverBrush}"/>
               </Trigger>
               <Trigger Property="IsPressed" Value="True">
-                <Setter TargetName="Bd" Property="Background" Value="#131B2B"/>
+                <Setter TargetName="Bd" Property="Background" Value="#1C2333"/>
               </Trigger>
               <Trigger Property="IsEnabled" Value="False">
-                <Setter TargetName="Bd" Property="Opacity" Value="0.4"/>
+                <Setter TargetName="Bd" Property="Background" Value="{StaticResource SurfaceBrush}"/>
+                <Setter Property="Foreground" Value="{StaticResource FaintBrush}"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -116,12 +100,50 @@
       </Setter>
     </Style>
 
-    <!-- Ghost Toolbar Button -->
+    <!-- Language Bento Capsule Button (with vector globe icon) -->
+    <Style x:Key="LangPillBtn" TargetType="Button">
+      <Setter Property="Foreground" Value="#ECF0F7"/>
+      <Setter Property="FontWeight" Value="Medium"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Padding" Value="14,0,15,0"/>
+      <Setter Property="Height" Value="38"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Bd"
+                    Background="{StaticResource RaisedBrush}"
+                    CornerRadius="19"
+                    Padding="{TemplateBinding Padding}">
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Canvas Width="14" Height="14" Margin="0,0,7,0" VerticalAlignment="Center">
+                  <Ellipse Width="13" Height="13" Canvas.Left="0.5" Canvas.Top="0.5" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.15"/>
+                  <Ellipse Width="6" Height="13" Canvas.Left="4" Canvas.Top="0.5" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.05"/>
+                  <Line X1="0.8" Y1="7" X2="13.2" Y2="7" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.05"/>
+                </Canvas>
+                <ContentPresenter VerticalAlignment="Center"/>
+              </StackPanel>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Bd" Property="Background" Value="{StaticResource RaisedHoverBrush}"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="Bd" Property="Background" Value="#1C2333"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- Ghost Capsule Toolbar Button -->
     <Style x:Key="GhostBtn" TargetType="Button">
-      <Setter Property="Foreground" Value="#94A3B8"/>
+      <Setter Property="Foreground" Value="#8E9BB2"/>
       <Setter Property="FontWeight" Value="Medium"/>
       <Setter Property="FontSize" Value="12"/>
-      <Setter Property="Padding" Value="10,0"/>
+      <Setter Property="Padding" Value="12,0"/>
       <Setter Property="Height" Value="28"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
@@ -130,23 +152,20 @@
           <ControlTemplate TargetType="Button">
             <Border x:Name="Bd"
                     Background="Transparent"
-                    BorderBrush="Transparent"
-                    BorderThickness="1"
-                    CornerRadius="7"
+                    CornerRadius="14"
                     Padding="{TemplateBinding Padding}">
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Bd" Property="Background" Value="#1B2436"/>
-                <Setter TargetName="Bd" Property="BorderBrush" Value="#26334D"/>
+                <Setter TargetName="Bd" Property="Background" Value="{StaticResource RaisedBrush}"/>
                 <Setter Property="Foreground" Value="#ECF0F7"/>
               </Trigger>
               <Trigger Property="IsPressed" Value="True">
-                <Setter TargetName="Bd" Property="Background" Value="#141C2B"/>
+                <Setter TargetName="Bd" Property="Background" Value="{StaticResource RaisedHoverBrush}"/>
               </Trigger>
               <Trigger Property="IsEnabled" Value="False">
-                <Setter TargetName="Bd" Property="Opacity" Value="0.35"/>
+                <Setter TargetName="Bd" Property="Opacity" Value="0.38"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -154,14 +173,14 @@
       </Setter>
     </Style>
 
-    <!-- Speed Segmented Pill Button (uses Tag="active" for highlighted state) -->
+    <!-- Speed Segmented Capsule Button (Tag="active" highlights current speed) -->
     <Style x:Key="SpeedBtn" TargetType="Button">
-      <Setter Property="Foreground" Value="#94A3B8"/>
+      <Setter Property="Foreground" Value="#8E9BB2"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="FontSize" Value="12"/>
       <Setter Property="Height" Value="30"/>
-      <Setter Property="MinWidth" Value="40"/>
-      <Setter Property="Padding" Value="9,0"/>
+      <Setter Property="MinWidth" Value="42"/>
+      <Setter Property="Padding" Value="10,0"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
       <Setter Property="Template">
@@ -169,13 +188,13 @@
           <ControlTemplate TargetType="Button">
             <Border x:Name="Bd"
                     Background="Transparent"
-                    CornerRadius="7"
+                    CornerRadius="15"
                     Padding="{TemplateBinding Padding}">
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="Tag" Value="active">
-                <Setter TargetName="Bd" Property="Background" Value="#2563EB"/>
+                <Setter TargetName="Bd" Property="Background" Value="{StaticResource AccentBrush}"/>
                 <Setter Property="Foreground" Value="#FFFFFF"/>
               </Trigger>
               <MultiTrigger>
@@ -183,7 +202,7 @@
                   <Condition Property="IsMouseOver" Value="True"/>
                   <Condition Property="Tag" Value="{x:Null}"/>
                 </MultiTrigger.Conditions>
-                <Setter TargetName="Bd" Property="Background" Value="#1E293B"/>
+                <Setter TargetName="Bd" Property="Background" Value="{StaticResource RaisedHoverBrush}"/>
                 <Setter Property="Foreground" Value="#ECF0F7"/>
               </MultiTrigger>
               <Trigger Property="IsEnabled" Value="False">
@@ -197,7 +216,7 @@
 
     <!-- Footer Link Button -->
     <Style x:Key="LinkBtn" TargetType="Button">
-      <Setter Property="Foreground" Value="#60A5FA"/>
+      <Setter Property="Foreground" Value="#3B82F6"/>
       <Setter Property="FontSize" Value="11.5"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Padding" Value="2,0"/>
@@ -209,36 +228,7 @@
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
                 <Setter TargetName="Txt" Property="TextDecorations" Value="Underline"/>
-                <Setter TargetName="Txt" Property="Foreground" Value="#93C5FD"/>
-              </Trigger>
-            </ControlTemplate.Triggers>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
-
-    <!-- Sleek Toggle Switch CheckBox -->
-    <Style x:Key="ToggleCheck" TargetType="CheckBox">
-      <Setter Property="Foreground" Value="#CBD5E1"/>
-      <Setter Property="FontSize" Value="12"/>
-      <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="CheckBox">
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-              <Border x:Name="Track" Width="34" Height="18" CornerRadius="9" Background="#1E293B" BorderBrush="#334155" BorderThickness="1" VerticalAlignment="Center">
-                <Border x:Name="Knob" Width="12" Height="12" CornerRadius="6" Background="#94A3B8" HorizontalAlignment="Left" Margin="2,0,0,0" VerticalAlignment="Center"/>
-              </Border>
-              <ContentPresenter Margin="8,0,0,0" VerticalAlignment="Center"/>
-            </StackPanel>
-            <ControlTemplate.Triggers>
-              <Trigger Property="IsChecked" Value="True">
-                <Setter TargetName="Track" Property="Background" Value="#2563EB"/>
-                <Setter TargetName="Track" Property="BorderBrush" Value="#3B82F6"/>
-                <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right"/>
-                <Setter TargetName="Knob" Property="Margin" Value="0,0,2,0"/>
-                <Setter TargetName="Knob" Property="Background" Value="#FFFFFF"/>
+                <Setter TargetName="Txt" Property="Foreground" Value="#60A5FA"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -291,12 +281,12 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="ListBoxItem">
-            <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="4" Padding="{TemplateBinding Padding}">
+            <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="5" Padding="{TemplateBinding Padding}">
               <ContentPresenter/>
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Bd" Property="Background" Value="#121A29"/>
+                <Setter TargetName="Bd" Property="Background" Value="#131B2B"/>
               </Trigger>
               <Trigger Property="IsSelected" Value="True">
                 <Setter TargetName="Bd" Property="Background" Value="#1B2A47"/>
@@ -316,85 +306,95 @@
       <RowDefinition Height="34"/>
     </Grid.RowDefinitions>
 
-    <!-- ==================== ROW 0: UNIFIED HEADER BAR ==================== -->
-    <Border Grid.Row="0" Background="#0C1019" BorderBrush="{StaticResource SubtleBorderBrush}" BorderThickness="0,0,0,1" Padding="24,14">
-      <Grid>
-        <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="*"/>
-          <ColumnDefinition Width="Auto"/>
-        </Grid.ColumnDefinitions>
+    <!-- ==================== ROW 0: SEAMLESS BENTO HEADER ==================== -->
+    <Grid Grid.Row="0" Margin="24,18,24,10">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*"/>
+        <ColumnDefinition Width="Auto"/>
+      </Grid.ColumnDefinitions>
 
-        <!-- Left: Brand Identity + Version & Role Pills -->
-        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-          <Border Width="40" Height="40" CornerRadius="10" Background="{StaticResource LogoBadgeBrush}" VerticalAlignment="Center" Margin="0,0,14,0">
-            <TextBlock Text="SF" FontWeight="Bold" FontSize="17" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-          </Border>
-          <StackPanel VerticalAlignment="Center">
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-              <TextBlock x:Name="BrandTitleTxt" Text="SwiftFever" FontSize="19" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" VerticalAlignment="Center"/>
-              <Border Background="{StaticResource PillBrush}" BorderBrush="#233047" BorderThickness="1" CornerRadius="6" Padding="7,2" Margin="10,0,0,0" VerticalAlignment="Center">
-                <TextBlock x:Name="VersionTxt" Text="0.9.7.1" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}"/>
-              </Border>
-              <Border x:Name="RolePill" Background="#141C2B" BorderBrush="#233047" BorderThickness="1" CornerRadius="6" Padding="8,2" Margin="6,0,0,0" VerticalAlignment="Center">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                  <Ellipse x:Name="RoleDot" Width="7" Height="7" Fill="#5A667D" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                  <TextBlock x:Name="RoleTxt" Text="READY" FontSize="10.5" FontWeight="SemiBold" Foreground="#8E9BB2"/>
-                </StackPanel>
-              </Border>
-            </StackPanel>
-            <TextBlock x:Name="SubtitleTxt" Text="Performance-optimized multiplayer" FontSize="11.5" Foreground="{StaticResource FaintBrush}" Margin="0,2,0,0"/>
+      <!-- Left: Brand Identity (+ active-only session role pill, never READY) -->
+      <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+        <Border Width="40" Height="40" CornerRadius="12" Background="{StaticResource LogoBadgeBrush}" VerticalAlignment="Center" Margin="0,0,14,0">
+          <TextBlock Text="SF" FontWeight="Bold" FontSize="17" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Border>
+        <StackPanel VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <TextBlock x:Name="BrandTitleTxt" Text="SwiftFever" FontSize="20" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" VerticalAlignment="Center"/>
+            <Border x:Name="RolePill" Background="#162033" CornerRadius="10" Padding="9,3" Margin="10,1,0,0" VerticalAlignment="Center" Visibility="Collapsed">
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Ellipse x:Name="RoleDot" Width="6" Height="6" Fill="#3B82F6" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                <TextBlock x:Name="RoleTxt" Text="" FontSize="10.5" FontWeight="SemiBold" Foreground="#60A5FA"/>
+              </StackPanel>
+            </Border>
           </StackPanel>
+          <TextBlock x:Name="SubtitleTxt" Text="Performance-optimized multiplayer" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,1,0,0"/>
         </StackPanel>
+      </StackPanel>
 
-        <!-- Right: Actions, Speed Controls, Settings, Language -->
-        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-          <ProgressBar x:Name="BusyBar" Width="136" Height="6" IsIndeterminate="True" Visibility="Collapsed"
-                       Foreground="#3B82F6" Background="#182234" BorderThickness="0" VerticalAlignment="Center" Margin="0,0,12,0"/>
+      <!-- Right: Primary CTA, Speed Capsule, Settings, Language, Non-Clickable Version Pill -->
+      <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+        <ProgressBar x:Name="BusyBar" Width="136" Height="6" IsIndeterminate="True" Visibility="Collapsed"
+                     Foreground="#3B82F6" Background="#182234" BorderThickness="0" VerticalAlignment="Center" Margin="0,0,12,0"/>
 
-          <Button x:Name="LaunchBtn" Style="{StaticResource PrimaryBtn}" Content="▶  Start Transport Fever 3" Visibility="Collapsed" Margin="0,0,8,0"/>
-          <Button x:Name="StartBtn" Style="{StaticResource PrimaryBtn}" Content="▶  Start the game" Visibility="Collapsed" Margin="0,0,8,0"/>
-          <Button x:Name="AgainBtn" Style="{StaticResource PrimaryBtn}" Content="Start Transport Fever 3 again" Visibility="Collapsed" Margin="0,0,8,0"/>
+        <Button x:Name="LaunchBtn" Style="{StaticResource PrimaryBtn}" Content="▶  Start Transport Fever 3" Visibility="Collapsed" Margin="0,0,8,0"/>
+        <Button x:Name="StartBtn" Style="{StaticResource PrimaryBtn}" Content="▶  Start the game" Visibility="Collapsed" Margin="0,0,8,0"/>
+        <Button x:Name="AgainBtn" Style="{StaticResource PrimaryBtn}" Content="Start Transport Fever 3 again" Visibility="Collapsed" Margin="0,0,8,0"/>
 
-          <!-- Segmented Speed Pill -->
-          <Border x:Name="SpeedPill" Background="{StaticResource PillBrush}" BorderBrush="#233047" BorderThickness="1" CornerRadius="9" Padding="3" Margin="0,0,8,0" Visibility="Collapsed" VerticalAlignment="Center">
-            <StackPanel Orientation="Horizontal">
-              <Button x:Name="PauseBtn" Style="{StaticResource SpeedBtn}" Content="❚❚"/>
-              <Button x:Name="X1Btn" Style="{StaticResource SpeedBtn}" Content="x1" Margin="2,0,0,0"/>
-              <Button x:Name="X2Btn" Style="{StaticResource SpeedBtn}" Content="x2" Margin="2,0,0,0"/>
-              <Button x:Name="X4Btn" Style="{StaticResource SpeedBtn}" Content="x4" Margin="2,0,0,0"/>
-            </StackPanel>
-          </Border>
+        <!-- Segmented Speed Capsule -->
+        <Border x:Name="SpeedPill" Background="{StaticResource SurfaceBrush}" CornerRadius="19" Height="38" Padding="4" Margin="0,0,8,0" Visibility="Collapsed" VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <Button x:Name="PauseBtn" Style="{StaticResource SpeedBtn}" Content="❚❚"/>
+            <Button x:Name="X1Btn" Style="{StaticResource SpeedBtn}" Content="x1" Margin="2,0,0,0"/>
+            <Button x:Name="X2Btn" Style="{StaticResource SpeedBtn}" Content="x2" Margin="2,0,0,0"/>
+            <Button x:Name="X4Btn" Style="{StaticResource SpeedBtn}" Content="x4" Margin="2,0,0,0"/>
+          </StackPanel>
+        </Border>
 
-          <Button x:Name="SettingsBtn" Style="{StaticResource SecondaryBtn}" Content="⚙ Settings" Margin="0,0,8,0"/>
-          <Button x:Name="LangBtn" Style="{StaticResource SecondaryBtn}" Content="English  ▾"/>
-        </StackPanel>
-      </Grid>
-    </Border>
+        <Button x:Name="SettingsBtn" Style="{StaticResource SecondaryBtn}" Content="⚙ Settings" Margin="0,0,8,0"/>
+        <Button x:Name="LangBtn" Style="{StaticResource LangPillBtn}" Content="English  ▾" Margin="0,0,8,0"/>
 
-    <!-- ==================== ROW 1: CONTEXTUAL GUIDANCE BANNER ==================== -->
-    <Border x:Name="GuideBanner" Grid.Row="1" Background="#101829" BorderBrush="#1D3354" BorderThickness="0,0,0,1" Padding="24,9" Visibility="Collapsed">
-      <Grid>
-        <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="*"/>
-          <ColumnDefinition Width="Auto"/>
-        </Grid.ColumnDefinitions>
-        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-          <Ellipse x:Name="GuideDot" Width="8" Height="8" Fill="#3B82F6" Margin="0,0,10,0" VerticalAlignment="Center"/>
+        <!-- Non-clickable recessed Version Pill (aligned with Settings & Language, visually read-only) -->
+        <Border x:Name="VersionPill"
+                Height="38"
+                Background="{StaticResource SunkenBrush}"
+                BorderBrush="#1C2538"
+                BorderThickness="1"
+                CornerRadius="19"
+                Padding="13,0"
+                VerticalAlignment="Center"
+                IsHitTestVisible="False">
+          <TextBlock x:Name="VersionTxt"
+                     Text="v0.9.7.1"
+                     FontFamily="Cascadia Mono, Consolas, Segoe UI"
+                     FontSize="11.5"
+                     FontWeight="Medium"
+                     Foreground="#6F7F99"
+                     VerticalAlignment="Center"/>
+        </Border>
+      </StackPanel>
+    </Grid>
+
+    <!-- ==================== ROW 1: REAL ALERTS ONLY (COLLAPSED WHEN IDLE) ==================== -->
+    <Grid x:Name="ActionSubRow" Grid.Row="1" Margin="24,0,24,6" Visibility="Collapsed">
+      <!-- Only shown for real alerts (installing / game missing / game closed), never for waitingLaunch -->
+      <Border x:Name="GuidePill" Background="{StaticResource SurfaceBrush}" CornerRadius="14" Padding="14,7" HorizontalAlignment="Left" VerticalAlignment="Center" Visibility="Collapsed">
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <Ellipse x:Name="GuideDot" Width="7" Height="7" Fill="#3B82F6" Margin="0,0,9,0" VerticalAlignment="Center"/>
           <TextBlock x:Name="GuideTxt" Text="" Foreground="#CBD5E1" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center"/>
         </StackPanel>
-        <CheckBox x:Name="AutoLaunchChk" Grid.Column="1" Style="{StaticResource ToggleCheck}" Content="" Visibility="Collapsed" Margin="16,0,0,0" VerticalAlignment="Center"/>
-      </Grid>
-    </Border>
+      </Border>
+    </Grid>
 
-    <!-- ==================== ROW 2: BENTO TELEMETRY + SUNKEN LOG CONSOLE ==================== -->
-    <Grid Grid.Row="2" Margin="24,16,24,16">
+    <!-- ==================== ROW 2: BORDERLESS BENTO TELEMETRY + SUNKEN LOG ==================== -->
+    <Grid Grid.Row="2" Margin="24,8,24,16">
       <Grid.RowDefinitions>
-        <RowDefinition Height="106"/>
+        <RowDefinition Height="108"/>
         <RowDefinition Height="14"/>
         <RowDefinition Height="*"/>
       </Grid.RowDefinitions>
 
-      <!-- Asymmetric 4-Card Bento Metrics Row (20% / 20% / 20% / 40%) -->
+      <!-- Asymmetric 4-Card Bento Metrics Row (20% / 20% / 20% / 40%, 18px radius, borderless) -->
       <Grid Grid.Row="0">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="20*"/>
@@ -407,58 +407,7 @@
         </Grid.ColumnDefinitions>
 
         <!-- Tile 1: Players -->
-        <Border Grid.Column="0" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="13" Padding="16,13">
-          <Grid>
-            <Grid.RowDefinitions>
-              <RowDefinition Height="Auto"/>
-              <RowDefinition Height="*"/>
-              <RowDefinition Height="Auto"/>
-            </Grid.RowDefinitions>
-            <StackPanel Grid.Row="0" Orientation="Horizontal">
-              <Ellipse x:Name="PlayersDot" Width="7" Height="7" Fill="#5A667D" Margin="0,0,7,0" VerticalAlignment="Center"/>
-              <TextBlock x:Name="PlayersTitle" Text="Players" FontSize="11.5" FontWeight="Medium" Foreground="{StaticResource MutedBrush}"/>
-            </StackPanel>
-            <TextBlock x:Name="PlayersVal" Grid.Row="1" Text="—" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-            <TextBlock x:Name="PlayersSub" Grid.Row="2" Text="" FontSize="11.5" Foreground="{StaticResource FaintBrush}" TextTrimming="CharacterEllipsis"/>
-          </Grid>
-        </Border>
-
-        <!-- Tile 2: Speed -->
-        <Border Grid.Column="2" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="13" Padding="16,13">
-          <Grid>
-            <Grid.RowDefinitions>
-              <RowDefinition Height="Auto"/>
-              <RowDefinition Height="*"/>
-              <RowDefinition Height="Auto"/>
-            </Grid.RowDefinitions>
-            <StackPanel Grid.Row="0" Orientation="Horizontal">
-              <Ellipse x:Name="SpeedDot" Width="7" Height="7" Fill="#5A667D" Margin="0,0,7,0" VerticalAlignment="Center"/>
-              <TextBlock x:Name="SpeedTitle" Text="Speed" FontSize="11.5" FontWeight="Medium" Foreground="{StaticResource MutedBrush}"/>
-            </StackPanel>
-            <TextBlock x:Name="SpeedVal" Grid.Row="1" Text="—" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-            <TextBlock x:Name="SpeedSub" Grid.Row="2" Text="" FontSize="11.5" Foreground="{StaticResource FaintBrush}" TextTrimming="CharacterEllipsis"/>
-          </Grid>
-        </Border>
-
-        <!-- Tile 3: Actions relayed -->
-        <Border Grid.Column="4" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="13" Padding="16,13">
-          <Grid>
-            <Grid.RowDefinitions>
-              <RowDefinition Height="Auto"/>
-              <RowDefinition Height="*"/>
-              <RowDefinition Height="Auto"/>
-            </Grid.RowDefinitions>
-            <StackPanel Grid.Row="0" Orientation="Horizontal">
-              <Ellipse x:Name="ActionsDot" Width="7" Height="7" Fill="#5A667D" Margin="0,0,7,0" VerticalAlignment="Center"/>
-              <TextBlock x:Name="ActionsTitle" Text="Actions relayed" FontSize="11.5" FontWeight="Medium" Foreground="{StaticResource MutedBrush}"/>
-            </StackPanel>
-            <TextBlock x:Name="ActionsVal" Grid.Row="1" Text="—" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-            <TextBlock x:Name="ActionsSub" Grid.Row="2" Text="" FontSize="11.5" Foreground="{StaticResource FaintBrush}" TextTrimming="CharacterEllipsis"/>
-          </Grid>
-        </Border>
-
-        <!-- Tile 4: Elevated Sync Card -->
-        <Border x:Name="SyncCard" Grid.Column="6" Background="{StaticResource SyncCardBrush}" BorderBrush="#263B5E" BorderThickness="1" CornerRadius="13" Padding="18,13">
+        <Border Grid.Column="0" Background="{StaticResource SurfaceBrush}" CornerRadius="18" Padding="18,14">
           <Grid>
             <Grid.RowDefinitions>
               <RowDefinition Height="Auto"/>
@@ -466,20 +415,73 @@
               <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
             <Grid Grid.Row="0">
-              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <Ellipse x:Name="SyncDot" Width="8" Height="8" Fill="#5A667D" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                <TextBlock x:Name="SyncTitle" Text="Sync" FontSize="11.5" FontWeight="SemiBold" Foreground="#A7B8D4" VerticalAlignment="Center"/>
-              </StackPanel>
-              <Button x:Name="CheckNowBtn" Style="{StaticResource GhostBtn}" Content="Check now" Height="24" Padding="8,0" FontSize="11" HorizontalAlignment="Right" Visibility="Collapsed"/>
+              <TextBlock x:Name="PlayersTitle" Text="Players" FontSize="12" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,14,0"/>
+              <Ellipse x:Name="PlayersDot" Width="7" Height="7" Fill="#5A667D" HorizontalAlignment="Right" VerticalAlignment="Center"/>
             </Grid>
-            <TextBlock x:Name="SyncVal" Grid.Row="1" Text="—" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+            <TextBlock x:Name="PlayersVal" Grid.Row="1" Text="—" FontSize="23" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+            <TextBlock x:Name="PlayersSub" Grid.Row="2" Text="" FontSize="11.5" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis"/>
+          </Grid>
+        </Border>
+
+        <!-- Tile 2: Speed -->
+        <Border Grid.Column="2" Background="{StaticResource SurfaceBrush}" CornerRadius="18" Padding="18,14">
+          <Grid>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto"/>
+              <RowDefinition Height="*"/>
+              <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <Grid Grid.Row="0">
+              <TextBlock x:Name="SpeedTitle" Text="Speed" FontSize="12" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,14,0"/>
+              <Ellipse x:Name="SpeedDot" Width="7" Height="7" Fill="#5A667D" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+            </Grid>
+            <TextBlock x:Name="SpeedVal" Grid.Row="1" Text="—" FontSize="23" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+            <TextBlock x:Name="SpeedSub" Grid.Row="2" Text="" FontSize="11.5" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis"/>
+          </Grid>
+        </Border>
+
+        <!-- Tile 3: Actions relayed -->
+        <Border Grid.Column="4" Background="{StaticResource SurfaceBrush}" CornerRadius="18" Padding="18,14">
+          <Grid>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto"/>
+              <RowDefinition Height="*"/>
+              <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <Grid Grid.Row="0">
+              <TextBlock x:Name="ActionsTitle" Text="Actions relayed" FontSize="12" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,14,0"/>
+              <Ellipse x:Name="ActionsDot" Width="7" Height="7" Fill="#5A667D" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+            </Grid>
+            <TextBlock x:Name="ActionsVal" Grid.Row="1" Text="—" FontSize="23" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+            <TextBlock x:Name="ActionsSub" Grid.Row="2" Text="" FontSize="11.5" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis"/>
+          </Grid>
+        </Border>
+
+        <!-- Tile 4: Elevated Sync Bento Card -->
+        <Border x:Name="SyncCard" Grid.Column="6" Background="{StaticResource SurfaceElevatedBrush}" BorderBrush="Transparent" BorderThickness="1" CornerRadius="18" Padding="20,14">
+          <Grid>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto"/>
+              <RowDefinition Height="*"/>
+              <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <Grid Grid.Row="0">
+              <TextBlock x:Name="SyncTitle" Text="Sync" FontSize="12" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <Button x:Name="CheckNowBtn" Style="{StaticResource GhostBtn}" Content="Check now" Height="24" Padding="10,0" FontSize="11" Margin="0,0,8,0" Visibility="Collapsed"/>
+                <Border x:Name="SyncDotPill" Width="24" Height="18" CornerRadius="9" Background="#202A3D" VerticalAlignment="Center">
+                  <Ellipse x:Name="SyncDot" Width="7" Height="7" Fill="#5A667D" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+              </StackPanel>
+            </Grid>
+            <TextBlock x:Name="SyncVal" Grid.Row="1" Text="—" FontSize="23" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
             <TextBlock x:Name="SyncSub" Grid.Row="2" Text="" FontSize="11.5" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis"/>
           </Grid>
         </Border>
       </Grid>
 
-      <!-- Sunken Activity Log Card -->
-      <Border Grid.Row="2" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="13" Padding="18,13,18,16">
+      <!-- Borderless Bento Activity Log Card + Sunken Console Well -->
+      <Border Grid.Row="2" Background="{StaticResource SurfaceBrush}" CornerRadius="18" Padding="18,14,18,16">
         <Grid>
           <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -487,7 +489,7 @@
             <RowDefinition Height="*"/>
           </Grid.RowDefinitions>
 
-          <!-- Log Header & Actions -->
+          <!-- Log Header & Capsule Ghost Actions -->
           <Grid Grid.Row="0">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="*"/>
@@ -495,8 +497,8 @@
             </Grid.ColumnDefinitions>
             <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
               <TextBlock x:Name="LogTitleTxt" Text="LOG" FontSize="11" FontWeight="Bold" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
-              <Border x:Name="StatusPill" Background="#0D111A" BorderBrush="#1C2638" BorderThickness="1" CornerRadius="6" Padding="8,2" Margin="12,0,0,0" VerticalAlignment="Center" Visibility="Collapsed">
-                <TextBlock x:Name="StatusTxt" Text="" FontSize="11" Foreground="#8E9BB2" TextTrimming="CharacterEllipsis" MaxWidth="440"/>
+              <Border x:Name="StatusPill" Background="{StaticResource SunkenBrush}" CornerRadius="10" Padding="10,3" Margin="12,0,0,0" VerticalAlignment="Center" Visibility="Collapsed">
+                <TextBlock x:Name="StatusTxt" Text="" FontSize="11" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis" MaxWidth="440"/>
               </Border>
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
@@ -507,8 +509,8 @@
             </StackPanel>
           </Grid>
 
-          <!-- Sunken Virtualized Console Well -->
-          <Border Grid.Row="2" Background="{StaticResource SunkenBrush}" BorderBrush="{StaticResource SubtleBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="10,8,6,8">
+          <!-- Sunken Virtualized Console Well (14px nested radius, borderless) -->
+          <Border Grid.Row="2" Background="{StaticResource SunkenBrush}" CornerRadius="14" Padding="12,10,6,10">
             <ListBox x:Name="LogList"
                      Background="Transparent"
                      BorderThickness="0"
