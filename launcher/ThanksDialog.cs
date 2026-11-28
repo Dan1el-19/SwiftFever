@@ -31,34 +31,20 @@ namespace MPFever
             var icon = Theme.AppIcon();
             if (icon != null) Icon = icon;
             HandleCreated += (s, e) => Theme.DarkTitleBar(Handle);
-            ClientSize = new Size(S(800), S(260));
+            ClientSize = new Size(S(460), S(156));
 
-            var card = new Card { Dock = DockStyle.Fill, Padding = new Padding(S(22), S(18), S(22), S(18)) };
-            var title = new Label { Text = T("Merci d'avoir joué avec MPFever !", "Thanks for playing with MPFever!"), AutoSize = false, Height = S(34), Font = Theme.Semibold(13f), ForeColor = Theme.Text };
-            var text = new Label
-            {
-                Text = T("MPFever est gratuit et développé sur mon temps libre. Un don, un commentaire ou un « j'aime » m'aide beaucoup à le faire avancer.",
-                    "MPFever is free and made on my free time. A tip, a comment or a like helps me a lot to keep it going."),
-                AutoSize = false, Height = S(48), ForeColor = Theme.Muted, Font = Theme.Ui(9.75f),
-            };
-
-            var kofi = Btn(ButtonKind.Primary, T("♥ Soutenir sur Ko-fi", "♥ Support on Ko-fi"), () => Open(KofiUrl));
-            var discord = Btn(ButtonKind.Secondary, "Discord", () => Open(DiscordUrl));
-            var nexus = Btn(ButtonKind.Secondary, T("Avis sur Nexus", "Rate on Nexus"), () => Open(NexusUrl));
-            var github = Btn(ButtonKind.Secondary, T("Étoile sur GitHub", "Star on GitHub"), () => Open(GitHubUrl));
-            var report = Btn(ButtonKind.Secondary, T("Signaler un problème", "Report a problem"), () => DialogResult = DialogResult.Retry);
-            var links = Row(S(42), FlowDirection.LeftToRight, kofi, discord, nexus, github, report);
+            var card = new Card { Dock = DockStyle.Fill, Padding = new Padding(S(22), S(20), S(22), S(18)) };
+            var title = new Label { Text = T("Merci d'avoir joué avec MPFever !", "Thanks for playing with MPFever!"), AutoSize = false, Height = S(36), Font = Theme.Semibold(13f), ForeColor = Theme.Text };
 
             var close = Btn(ButtonKind.Secondary, T("Fermer", "Close"), () => DialogResult = DialogResult.Cancel);
             close.Margin = Padding.Empty;
-            var quit = Btn(ButtonKind.Ghost, T("Tout fermer", "Quit MPFever"), () => DialogResult = DialogResult.Abort);
-            quit.Height = S(38);
+            var quit = Btn(ButtonKind.Primary, T("Tout fermer", "Quit MPFever"), () => DialogResult = DialogResult.Abort);
             quit.Margin = new Padding(0, 0, S(8), 0);
             var bottom = Row(S(42), FlowDirection.RightToLeft, close, quit);
             bottom.Dock = DockStyle.Bottom;
 
             card.Controls.Add(bottom);
-            Ui.StackTop(card, title, text, links);
+            Ui.StackTop(card, title);
             var outer = new Panel { Dock = DockStyle.Fill, Padding = new Padding(S(14)) };
             outer.Controls.Add(card);
             Controls.Add(outer);
