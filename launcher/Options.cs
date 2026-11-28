@@ -78,9 +78,6 @@ namespace MPFever
             new Opt { Key = "autoupdate", Launcher = true, DefaultOn = true, OnValue = "1", OffValue = "0",
                 Name = () => T("Mise à jour automatique", "Automatic update"),
                 Help = () => T("Installe une nouvelle version de MPFever à la fermeture du jeu.", "Installs a new MPFever version when the game closes.") },
-            new Opt { Key = "autolaunch", Launcher = true, DefaultOn = false, OnValue = "1", OffValue = "0",
-                Name = () => T("Lancer le jeu automatiquement à l'ouverture de MPFever", "Start the game by itself when MPFever opens"),
-                Help = () => T("Pris en compte au prochain démarrage de MPFever.", "Taken into account the next time MPFever starts.") },
             new Opt { Key = "upnp", Launcher = true, DefaultOn = true, OnValue = "1", OffValue = "0",
                 Name = () => T("Ouverture automatique du port (UPnP)", "Open the port by itself (UPnP)"),
                 Help = () => T("Pour héberger : ouvre le port sur votre box.", "To host: opens the port on your router.") },
@@ -290,6 +287,13 @@ namespace MPFever
             foreach (var o in Options.All.Where(x => x.Session && !x.Expert)) list.Controls.Add(Row(o));
             list.Controls.Add(Heading(T("Réglages personnels", "Your settings")));
             foreach (var o in Options.All.Where(x => !x.Session && !x.Expert)) list.Controls.Add(Row(o));
+            var autoRow = new Panel { Width = w, Height = S(48) };
+            var autoCb = new CheckBox { Text = T("Lancer le jeu automatiquement à l'ouverture de MPFever", "Start the game by itself when MPFever opens"), Checked = MainForm.AutoLaunchSetting(), AutoSize = false, Width = w, Height = S(24), Font = Theme.Ui(9.75f), ForeColor = Theme.Text, Location = new Point(0, 0) };
+            var autoHelp = new Label { Text = T("Pris en compte au prochain démarrage de MPFever.", "Taken into account the next time MPFever starts."), AutoSize = false, Width = w - S(20), Height = S(22), Location = new Point(S(20), S(24)), Font = Theme.Ui(8.5f), ForeColor = Theme.Muted };
+            autoCb.CheckedChanged += (s, e) => MainForm.SaveSetting("autolaunch", autoCb.Checked ? "1" : "0");
+            autoRow.Controls.Add(autoCb);
+            autoRow.Controls.Add(autoHelp);
+            list.Controls.Add(autoRow);
             // (0.8.0) the copy of the game (Steam, GOG, Epic) when this PC has several
             try
             {
@@ -333,6 +337,7 @@ namespace MPFever
             {
                 foreach (var kv in boxes)
                     if (kv.Value.Enabled) { kv.Value.Checked = kv.Key.DefaultOn; Options.Set(kv.Key, kv.Key.DefaultOn); }
+                autoCb.Checked = false;
             };
             // (a player hosting through a relay server: its address, password and save key, RelayDialog.cs)
             var relayBtn = new ModernButton(ButtonKind.Secondary) { Text = T("Relais...", "Relay...") };
