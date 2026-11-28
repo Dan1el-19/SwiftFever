@@ -7606,6 +7606,7 @@ local function tick(pendingState)
 	pcall(U.valueChart)
 	-- (0.7.0: the mods' guiUpdate, when the interface has a table of game scripts; a script may start late: every 300 ticks)
 	U.autoTicks = (U.autoTicks or 0) + 1
+	if U.sfOnTick then pcall(U.sfOnTick, os.clock()) end
 	if U.modAutoOn and U.autoTicks % 300 == 1 then pcall(U.wrapModGuiUpdates) end
 	if not U.terrainWatch then
 		local okt, errt = pcall(installTerrainWatch)

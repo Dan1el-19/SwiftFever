@@ -311,60 +311,6 @@ function SF.resyncStageText(st, sfT, sfTf)
 	return sfT("Synchronisation de la session…", "Synchronizing session…")
 end
 
-function SF.formatSpeedToast(st, sfT)
-	sfT = sfT or defaultSfT
-	local sp = tonumber(type(st) == "table" and st.speed or nil)
-	if sp == nil then return "", "NeutralLight" end
-	local by = type(st) == "table" and type(st.speed_by) == "string" and st.speed_by or ""
-	by = by:match("^%s*(.-)%s*$") or ""
-	if by == "build_safe" then by = "Build-Safe" end
-	if sp == 0 then
-		if by ~= "" then return "II " .. by, "Warning" end
-		return "II " .. sfT("Pause", "Pause"), "Warning"
-	end
-	local prefix = sp == 1 and "> " or (sp == 2 and ">> " or (sp == 4 and ">>> " or "> "))
-	local col = sp == 1 and "Ok" or "Info"
-	local tag = "x" .. tostring(sp)
-	if by ~= "" then return prefix .. by .. " (" .. tag .. ")", col end
-	return prefix .. tag, col
-end
-
-function SF.parseSpeedToastOffset(envStr)
-	local dx, dy = 0.855, 0.895
-	if type(envStr) ~= "string" or envStr == "" then return dx, dy end
-	local sx, sy = envStr:match("^%s*([%+%-]?%d*%.?%d+)%s*,%s*([%+%-]?%d*%.?%d+)%s*$")
-	local x, y = tonumber(sx), tonumber(sy)
-	if not x or not y or x ~= x or y ~= y then return dx, dy end
-	if x < 0.0 then x = 0.0 elseif x > 0.96 then x = 0.96 end
-	if y < 0.0 then y = 0.0 elseif y > 0.96 then y = 0.96 end
-	return x, y
-end
-
-function SF.speedToastWidth(txt)
-	return math.max(96, math.min(200, math.floor(#tostring(txt or "") * 7 + 30)))
-end
-
-function SF.nextSpeedSeq(state, st, now)
-	if type(state) ~= "table" or type(st) ~= "table" or st.started ~= "1" then return false end
-	if st.sync == "resync" then
-		state.suppressNext = true
-		return false
-	end
-	local seq = tonumber(st.speed_seq)
-	if not seq or seq <= 0 then return false end
-	if state.seen == nil or state.suppressNext then
-		state.seen = seq
-		state.suppressNext = false
-		return false
-	end
-	if seq > state.seen then
-		state.seen = seq
-		state.untilAt = (now or os.clock()) + 3.5
-		return true
-	end
-	return false
-end
-
 function SF.checkBuildSafeTrigger(prefs, st, ev)
 	if type(prefs) ~= "table" or prefs.buildsafe ~= "1" then return false, nil end
 	if type(st) ~= "table" or st.started ~= "1" or st.sync == "resync" then return false, nil end
@@ -377,6 +323,62 @@ function SF.checkBuildSafeTrigger(prefs, st, ev)
 		return true, ev.kind
 	end
 	return false, nil
+end
+
+function SF.isBuildSafeExitEvent(id, name, param)
+	local idL = type(id) == "string" and id:lower() or ""
+	local nameL = type(name) == "string" and name:lower() or ""
+	if nameL == "builder.proposalcreate" or nameL == "builder.proposalprepareforapply" or nameL == "builder.proposalapply" then
+		return false
+	end
+	for _, kw in ipairs({ "close", "cancel", "destroy", "hide", "abort", "exit", "deactivate", "back", "done", "finish" }) do
+		if nameL:find(kw, 1, true) then return true end
+	end
+	if nameL:find("visibility", 1, true) and param == false then
+		return true
+	end
+	if idL == "mainview" and (nameL == "select" or nameL == "select-world" or nameL == "deselect" or nameL == "click") then
+		return true
+	end
+	if (idL:find("close", 1, true) or idL:find("cancel", 1, true)) and (nameL == "click" or nameL == "button.click" or nameL == "trigger") then
+		return true
+	end
+	return false
+end
+
+function SF.checkBuildSafeResume(bs, st, now)
+	if type(bs) ~= "table" or bs.active ~= true then return nil end
+	now = now or os.clock()
+	if type(st) ~= "table" or st.started ~= "1" or st.sync == "resync" then
+		bs.active = false
+		bs.resumeAt = nil
+		return nil
+	end
+	local sp = tonumber(st.speed)
+	if sp == 0 then
+		bs.seenPaused = true
+		if type(st.speed_by) == "string" and st.speed_by ~= "" and not st.speed_by:find("(Build-Safe)", 1, true) then
+			bs.active = false
+			bs.resumeAt = nil
+			return nil
+		end
+	elseif sp ~= nil and sp > 0 then
+		if bs.seenPaused or (now - (bs.pausedAt or 0) >= 2.0) then
+			bs.active = false
+			bs.resumeAt = nil
+		end
+		return nil
+	else
+		return nil
+	end
+	local due = (bs.resumeAt ~= nil and now >= bs.resumeAt)
+		or ((bs.kind == "build" or bs.kind == "terrain") and (now - (bs.lastActivityAt or bs.pausedAt or now) >= 2.5))
+	if not due then return nil end
+	local target = tonumber(bs.prevSpeed) or 1
+	if target < 1 then target = 1 end
+	bs.active = false
+	bs.resumeAt = nil
+	return target
 end
 
 local function safeField(obj, key)
@@ -572,51 +574,6 @@ local function registerHudOverlays(U, deps, sfT, sfTf)
 			},
 		}
 	end)
-
-	local toastX, toastY = SF.parseSpeedToastOffset(os.getenv("MPFEVER_SPEEDTOAST_OFFSET"))
-	U.SfSpeedToast = react.RegisterWrapperRecipe("MPFeverSpeedToast", builtin.Window, function(wp)
-		local ver = react.useState(U.sfSpeedVer or 0)
-		react.onStepTimer(function()
-			local v = U.sfSpeedVer or 0
-			if ver:old() ~= v then ver:set(v) end
-			local isResync = U.status and U.status.sync == "resync"
-			if U.sfSpeedShown and (isResync or os.clock() >= (U.sfSpeedUntil or 0)) then
-				U.sfSpeedShown = false
-				removeOverlayWin(defaultWindowApi, wp and wp.windowApi, U.SfSpeedToast)
-			end
-		end, 0.2)
-		local K = U.kit
-		local txt, colName = SF.formatSpeedToast(U.status, sfT)
-		if txt == "" then txt = "II " .. sfT("Pause", "Pause") end
-		local winW = SF.speedToastWidth(txt)
-		local textW = math.max(64, winW - 26)
-		local contentLayout
-		if K then
-			contentLayout = K.row { vDot(K, colName, 8, 4, true), K.gap(6, 1), K.colored(txt, K.color(colName), textW) }
-		else
-			contentLayout = builtin.BoxLayout {
-				orientation = builtin.type.Orientation.Horizontal,
-				children = { builtin.TextView { meta = { class = "font-scale-body" }, text = txt } },
-			}
-		end
-		return builtin.Window {
-			title = "",
-			id = "window.mpfever.speedtoast",
-			initialX = toastX,
-			initialY = toastY,
-			movable = false,
-			closable = false,
-			pinnable = false,
-			compact = true,
-			autoFocusOnBecomingVisible = false,
-			onClose = function() end,
-			content = builtin.Component {
-				mouseTransparent = true,
-				meta = { styleSheet = K and K.style { size = { winW, -1 }, padding = { 2, 6, 2, 6 } } or nil },
-				layout = contentLayout,
-			},
-		}
-	end)
 end
 
 function SF.applySession(U, C, deps)
@@ -642,20 +599,51 @@ function SF.applySession(U, C, deps)
 
 	registerHudOverlays(U, deps, sfT, sfTf)
 
+	U.sfBuildSafe = U.sfBuildSafe or { active = false }
+	U.sfLastRunningSpeed = U.sfLastRunningSpeed or 1
+
+	local function resumeBuildSafe(speed, why)
+		if not sendLine then return end
+		local target = tonumber(speed) or 1
+		if target < 1 then target = 1 end
+		U.sfBuildSafe.active = false
+		U.sfBuildSafe.resumeAt = nil
+		U.lastSpeedReq = target
+		U.lastSpeedAt = os.clock()
+		sendLine("speed_req", { speed = target })
+		log("build-safe: auto-resumed x" .. tostring(target) .. " (" .. tostring(why) .. ")")
+	end
+
 	local function triggerBuildSafe(ev)
 		if not sendLine then return false end
+		local now = os.clock()
+		if U.sfBuildSafe.active then
+			U.sfBuildSafe.lastActivityAt = now
+			U.sfBuildSafe.resumeAt = nil
+			return false
+		end
 		local okP, prefs = pcall(U.loadPrefs)
 		if not okP then return false end
 		local fire, kind = SF.checkBuildSafeTrigger(prefs, U.status, ev)
 		if not fire then return false end
-		local now = os.clock()
 		if U.sfBuildSafeAt and now - U.sfBuildSafeAt < 2.0 then return false end
+		local prevSp = tonumber(U.status and U.status.speed) or U.sfLastRunningSpeed or 1
+		if prevSp < 1 then prevSp = 1 end
 		U.sfBuildSafeAt = now
-		U.sfBuildSafePrevSpeed = tonumber(U.status and U.status.speed)
+		U.sfBuildSafePrevSpeed = prevSp
+		U.sfBuildSafe = {
+			active = true,
+			kind = kind,
+			prevSpeed = prevSp,
+			pausedAt = now,
+			lastActivityAt = now,
+			seenPaused = false,
+			resumeAt = nil,
+		}
 		U.lastSpeedReq = 0
 		U.lastSpeedAt = now
 		sendLine("speed_req", { speed = 0, reason = "build_safe" })
-		log("build-safe: auto-paused (" .. tostring(kind) .. ", prev speed=" .. tostring(U.sfBuildSafePrevSpeed) .. ")")
+		log("build-safe: auto-paused (" .. tostring(kind) .. ", prev speed=" .. tostring(prevSp) .. ")")
 		return true
 	end
 
@@ -669,7 +657,10 @@ function SF.applySession(U, C, deps)
 			if type(cb) == "function" then pcall(cb, nil, false, {}) end
 			return true
 		end
-		if SF.isBuildCommand(tagName) then
+		if tagName == "makeGameSetSpeedCmd" then
+			U.sfBuildSafe.active = false
+			U.sfBuildSafe.resumeAt = nil
+		elseif SF.isBuildCommand(tagName) then
 			local evKind = tostring(tagName):lower():find("terrain", 1, true) and "terrain" or "build"
 			local sz = evKind == "build" and SF.estimateProposalSize(tag, C) or 0
 			triggerBuildSafe({ kind = evKind, size = sz })
@@ -686,6 +677,8 @@ function SF.applySession(U, C, deps)
 			triggerBuildSafe({ kind = "terrain" })
 		elseif joined:find("module", 1, true) or joined:find("configure", 1, true) then
 			triggerBuildSafe({ kind = "modulebuilder" })
+		elseif U.sfBuildSafe.active and joined:match("%S") and os.clock() - (U.sfBuildSafe.pausedAt or 0) >= 0.5 then
+			U.sfBuildSafe.resumeAt = os.clock() + 0.35
 		end
 	end
 
@@ -694,6 +687,22 @@ function SF.applySession(U, C, deps)
 	end
 
 	package.loaded["mpfever_sf_gui_event"] = function(id, name, param)
+		local now = os.clock()
+		if U.sfBuildSafe.active and (now - (U.sfBuildSafe.pausedAt or 0) >= 0.5) and SF.isBuildSafeExitEvent(id, name, param) then
+			U.sfBuildSafe.resumeAt = now + 0.35
+			return
+		end
+		if name == "builder.proposalApply" then
+			if U.sfBuildSafe.active then
+				if U.sfBuildSafe.kind == "build" then
+					U.sfBuildSafe.resumeAt = now + 0.8
+				else
+					U.sfBuildSafe.lastActivityAt = now
+					U.sfBuildSafe.resumeAt = nil
+				end
+			end
+			return
+		end
 		local idL = type(id) == "string" and id:lower() or ""
 		local nameL = type(name) == "string" and name:lower() or ""
 		local paramL = type(param) == "string" and param:lower() or ""
@@ -707,7 +716,6 @@ function SF.applySession(U, C, deps)
 			local ev = SF.inspectNativeProposal(id, param)
 			if ev then triggerBuildSafe(ev) end
 		elseif name == "builder.proposalCreate" then
-			local now = os.clock()
 			if not U.sfPropCheckAt or now - U.sfPropCheckAt >= 0.35 then
 				U.sfPropCheckAt = now
 				local ev = SF.inspectNativeProposal(id, param)
@@ -716,8 +724,8 @@ function SF.applySession(U, C, deps)
 		end
 	end
 
-	U.sfSpeedState = U.sfSpeedState or {}
 	U.sfOnStatus = function(st)
+		local now = os.clock()
 		local isResync = type(st) == "table" and st.sync == "resync"
 		if isResync then
 			U.sfResyncBannerVer = (U.sfResyncBannerVer or 0) + 1
@@ -725,10 +733,6 @@ function SF.applySession(U, C, deps)
 				if openOverlayWin(deps.defaultWindowApi, U.SfResyncBanner) then
 					U.sfResyncBannerShown = true
 				end
-			end
-			if U.sfSpeedShown then
-				U.sfSpeedShown = false
-				removeOverlayWin(deps.defaultWindowApi, nil, U.SfSpeedToast)
 			end
 		else
 			U.sfResyncBlockedLogged = false
@@ -738,13 +742,36 @@ function SF.applySession(U, C, deps)
 				removeOverlayWin(deps.defaultWindowApi, nil, U.SfResyncBanner)
 			end
 		end
-		if SF.nextSpeedSeq(U.sfSpeedState, st, os.clock()) then
-			U.sfSpeedUntil = U.sfSpeedState.untilAt
-			U.sfSpeedVer = (U.sfSpeedVer or 0) + 1
-			if U.SfSpeedToast and not U.sfSpeedShown then
-				if openOverlayWin(deps.defaultWindowApi, U.SfSpeedToast) then
-					U.sfSpeedShown = true
-				end
+		local sp = type(st) == "table" and tonumber(st.speed) or nil
+		if sp and sp > 0 then
+			U.sfLastRunningSpeed = sp
+		elseif type(st) == "table" and st.started == "1" and not isResync and sp == 0 and not U.sfBuildSafe.active
+			and type(st.speed_by) == "string" and st.speed_by:find("(Build-Safe)", 1, true)
+			and (not U.sfBuildSafeAckSeq or U.sfBuildSafeAckSeq ~= st.speed_seq) then
+			U.sfBuildSafeAckSeq = st.speed_seq
+			local prevSp = tonumber(U.sfLastRunningSpeed) or 1
+			if prevSp < 1 then prevSp = 1 end
+			U.sfBuildSafe = {
+				active = true,
+				kind = "modulebuilder",
+				prevSpeed = prevSp,
+				pausedAt = now,
+				lastActivityAt = now,
+				seenPaused = true,
+				resumeAt = nil,
+			}
+		end
+		local resumeSp = SF.checkBuildSafeResume(U.sfBuildSafe, st, now)
+		if resumeSp then
+			resumeBuildSafe(resumeSp, "status")
+		end
+	end
+
+	U.sfOnTick = function(now)
+		if U.sfBuildSafe and U.sfBuildSafe.active then
+			local resumeSp = SF.checkBuildSafeResume(U.sfBuildSafe, U.status, now or os.clock())
+			if resumeSp then
+				resumeBuildSafe(resumeSp, "tick")
 			end
 		end
 	end
