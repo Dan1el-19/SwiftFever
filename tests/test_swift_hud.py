@@ -70,6 +70,8 @@ def main():
           "react = react, builtin = builtin, defaultWindowApi = defaultWindowApi" in ui_src)
     check("mpfever_ui.script.lua hooks U.sfOnToolAction in getActionParams",
           "U.sfOnToolAction" in ui_src)
+    check("mpfever_ui.script.lua hooks U.sfOnTick in tick",
+          "U.sfOnTick" in ui_src)
     check("mpfever_bridge.script.lua hooks mpfever_sf_gui_event in guiHandleEvent",
           'package.loaded["mpfever_sf_gui_event"]' in br_src)
     check("mpfever_bridge.script.lua sends build_safe speed_req on native modulebuilder deferred build",
@@ -101,53 +103,8 @@ def main():
     check("SF.resyncStageText fallback",
           L.eval('SF.resyncStageText({}, sfT, sfTf)') == "Synchronizing session\u2026")
 
-    # 4. 5.2 Speed / Pause Toast helpers
-    t_pause, c_pause = L.eval('SF.formatSpeedToast({ speed = "0", speed_by = "Daniel" }, sfT)')
-    check("SF.formatSpeedToast pause with player", t_pause == "II Daniel" and c_pause == "Warning", f"{t_pause}/{c_pause}")
-    t_empty, c_empty = L.eval('SF.formatSpeedToast({ speed = "0", speed_by = "" }, sfT)')
-    check("SF.formatSpeedToast pause empty fallback", t_empty == "II Pause" and c_empty == "Warning", f"{t_empty}/{c_empty}")
-    t_auto, c_auto = L.eval('SF.formatSpeedToast({ speed = 0, speed_by = "Autosave" }, sfT)')
-    check("SF.formatSpeedToast Autosave", t_auto == "II Autosave" and c_auto == "Warning", f"{t_auto}/{c_auto}")
-    t_bs, c_bs = L.eval('SF.formatSpeedToast({ speed = 0, speed_by = "Build-Safe" }, sfT)')
-    check("SF.formatSpeedToast Build-Safe", t_bs == "II Build-Safe" and c_bs == "Warning", f"{t_bs}/{c_bs}")
-    t_x1, c_x1 = L.eval('SF.formatSpeedToast({ speed = "1", speed_by = "Daniel" }, sfT)')
-    check("SF.formatSpeedToast x1", t_x1 == "> Daniel (x1)" and c_x1 in ("Ok", "Info"), f"{t_x1}/{c_x1}")
-    t_x2, c_x2 = L.eval('SF.formatSpeedToast({ speed = "2", speed_by = "Daniel" }, sfT)')
-    check("SF.formatSpeedToast x2", t_x2 == ">> Daniel (x2)" and c_x2 in ("Ok", "Info"), f"{t_x2}/{c_x2}")
-    t_x4, c_x4 = L.eval('SF.formatSpeedToast({ speed = "4", speed_by = "Daniel" }, sfT)')
-    check("SF.formatSpeedToast x4", t_x4 == ">>> Daniel (x4)" and c_x4 in ("Ok", "Info"), f"{t_x4}/{c_x4}")
-
-    # SF.nextSpeedSeq state machine
-    L.execute("seqState = {}")
-    check("SF.nextSpeedSeq ignores unstarted",
-          not bool(L.eval('SF.nextSpeedSeq(seqState, { started = "0", speed_seq = "1" }, 10)')))
-    check("SF.nextSpeedSeq ignores initial sequence on load",
-          not bool(L.eval('SF.nextSpeedSeq(seqState, { started = "1", sync = "ok", speed_seq = "3" }, 10)')))
-    check("SF.nextSpeedSeq triggers on increment and sets untilAt",
-          bool(L.eval('SF.nextSpeedSeq(seqState, { started = "1", sync = "ok", speed_seq = "4" }, 20)'))
-          and abs(float(L.eval("seqState.untilAt")) - 23.5) < 1e-6)
-    check("SF.nextSpeedSeq returns false on unchanged seq",
-          not bool(L.eval('SF.nextSpeedSeq(seqState, { started = "1", sync = "ok", speed_seq = "4" }, 21)')))
-    check("SF.nextSpeedSeq suppresses during resync",
-          not bool(L.eval('SF.nextSpeedSeq(seqState, { started = "1", sync = "resync", speed_seq = "5" }, 25)')))
-    check("SF.nextSpeedSeq suppresses first sequence right after resync",
-          not bool(L.eval('SF.nextSpeedSeq(seqState, { started = "1", sync = "ok", speed_seq = "5" }, 30)')))
-    check("SF.nextSpeedSeq triggers on next increment after resync",
-          bool(L.eval('SF.nextSpeedSeq(seqState, { started = "1", sync = "ok", speed_seq = "6" }, 35)'))
-          and abs(float(L.eval("seqState.untilAt")) - 38.5) < 1e-6)
-
-    # SF.parseSpeedToastOffset & SF.speedToastWidth
-    dx, dy = L.eval("SF.parseSpeedToastOffset(nil)")
-    check("SF.parseSpeedToastOffset default", abs(dx - 0.855) < 1e-6 and abs(dy - 0.895) < 1e-6, f"{dx},{dy}")
-    cx, cy = L.eval('SF.parseSpeedToastOffset("0.80, 0.85")')
-    check("SF.parseSpeedToastOffset custom", abs(cx - 0.80) < 1e-6 and abs(cy - 0.85) < 1e-6, f"{cx},{cy}")
-    lx, ly = L.eval('SF.parseSpeedToastOffset("-0.5, 1.5")')
-    check("SF.parseSpeedToastOffset clamps [0.0, 0.96]", abs(lx - 0.0) < 1e-6 and abs(ly - 0.96) < 1e-6, f"{lx},{ly}")
-    bx, by = L.eval('SF.parseSpeedToastOffset("invalid")')
-    check("SF.parseSpeedToastOffset invalid falls back to default", abs(bx - 0.855) < 1e-6 and abs(by - 0.895) < 1e-6, f"{bx},{by}")
-    w_short = int(L.eval('SF.speedToastWidth("> Daniel (x1)")'))
-    w_long = int(L.eval('SF.speedToastWidth(">>> VeryLongPlayerName (x4)")'))
-    check("SF.speedToastWidth scales compactly within [96, 200]", 96 <= w_short < w_long <= 200 and w_short < 140, f"{w_short},{w_long}")
+    # 4. 5.2 Speed toast intentionally removed
+    check("SF.formatSpeedToast / SfSpeedToast removed", L.eval("SF.formatSpeedToast") is None and L.eval("SF.nextSpeedSeq") is None)
 
     # 5. 5.3 Build-Safe Pause helpers
     check("SF.checkBuildSafeTrigger disabled when buildsafe != 1",
@@ -250,8 +207,8 @@ SF.applySession(U_mock, C_mock, {
 })
 """)
 
-    check("SF.applySession registers U.SfResyncBanner and U.SfSpeedToast",
-          bool(L.eval("U_mock.SfResyncBanner ~= nil and U_mock.SfSpeedToast ~= nil")))
+    check("SF.applySession registers U.SfResyncBanner and removes U.SfSpeedToast",
+          bool(L.eval("U_mock.SfResyncBanner ~= nil and U_mock.SfSpeedToast == nil")))
 
     # Resync status opens banner and blocks build commands (logged once)
     L.execute("""
@@ -268,29 +225,41 @@ BLK2 = U_mock.sfBeforeSendCommand({ name = "makeTerrainEditCmd", args = { {} } }
     check("U.sfBeforeSendCommand logs resync guard once per resync",
           int(L.eval("(function() local n=0; for _,s in ipairs(MOCK_LOGS) do if s:find('resync guard: blocked', 1, true) then n=n+1 end end; return n end)()")) == 1)
 
-    # Exiting resync closes banner & suppresses first speed_seq
+    # Exiting resync closes banner
     L.execute("""
 U_mock.status = { started = "1", sync = "ok", speed = "2", speed_seq = "3", speed_by = "Daniel" }
 U_mock.sfOnStatus(U_mock.status)
 """)
     check("U.sfOnStatus closes SfResyncBanner when sync != resync",
           int(L.eval("MOCK_WINS[U_mock.SfResyncBanner] or 0")) == 0)
-    check("U.sfOnStatus suppresses first speed_seq after resync",
-          int(L.eval("MOCK_WINS[U_mock.SfSpeedToast] or 0")) == 0)
 
-    # Next speed_seq opens speed toast
-    L.execute("""
-U_mock.status = { started = "1", sync = "ok", speed = "2", speed_seq = "4", speed_by = "Daniel" }
-U_mock.sfOnStatus(U_mock.status)
-""")
-    check("U.sfOnStatus opens SfSpeedToast on subsequent speed_seq increment",
-          int(L.eval("MOCK_WINS[U_mock.SfSpeedToast] or 0")) == 1)
+    # Build-Safe exit & resume pure helpers
+    check("SF.isBuildSafeExitEvent matches close, cancel, visibility false, mainView select-world",
+          bool(L.eval('SF.isBuildSafeExitEvent("win", "window.close", nil)'))
+          and bool(L.eval('SF.isBuildSafeExitEvent("btn", "cancel", nil)'))
+          and bool(L.eval('SF.isBuildSafeExitEvent("win", "visibilityChange", false)'))
+          and bool(L.eval('SF.isBuildSafeExitEvent("mainView", "select-world", {})'))
+          and not bool(L.eval('SF.isBuildSafeExitEvent("trackBuilder", "builder.proposalCreate", {})')))
 
-    # Build-Safe GUI event hook + debounce + native proposal + tool action + U.lastSpeedReq sync
+    check("SF.checkBuildSafeResume restores prevSpeed after resumeAt when paused by Build-Safe",
+          int(L.eval('SF.checkBuildSafeResume({ active = true, kind = "modulebuilder", prevSpeed = 2, pausedAt = 10, lastActivityAt = 10, resumeAt = 15 }, { started = "1", sync = "ok", speed = "0", speed_by = "Daniel (Build-Safe)" }, 15)')) == 2)
+    check("SF.checkBuildSafeResume does not resume if another player paused manually",
+          L.eval('SF.checkBuildSafeResume({ active = true, kind = "modulebuilder", prevSpeed = 2, pausedAt = 10, lastActivityAt = 10, resumeAt = 15 }, { started = "1", sync = "ok", speed = "0", speed_by = "szczu" }, 15)') is None)
+    check("SF.checkBuildSafeResume does not resume during resync",
+          L.eval('SF.checkBuildSafeResume({ active = true, kind = "build", prevSpeed = 4, pausedAt = 10, lastActivityAt = 10, resumeAt = 11 }, { started = "1", sync = "resync", speed = "0", speed_by = "Daniel (Build-Safe)" }, 15)') is None)
+    check("SF.checkBuildSafeResume keeps modulebuilder paused on inactivity until exit event",
+          L.eval('SF.checkBuildSafeResume({ active = true, kind = "modulebuilder", prevSpeed = 2, pausedAt = 10, lastActivityAt = 10 }, { started = "1", sync = "ok", speed = "0", speed_by = "Daniel (Build-Safe)" }, 20)') is None)
+    check("SF.checkBuildSafeResume auto-resumes build after 2.5s inactivity",
+          int(L.eval('SF.checkBuildSafeResume({ active = true, kind = "build", prevSpeed = 4, pausedAt = 10, lastActivityAt = 10 }, { started = "1", sync = "ok", speed = "0", speed_by = "Daniel (Build-Safe)" }, 12.6)')) == 4)
+
+    # Build-Safe GUI event hook + debounce + auto-resume on module editor exit
     L.execute("""
 MOCK_LINES = {}
 MOCK_CLOCK = 200.0
-U_mock.status = { started = "1", sync = "ok", speed = "1", speed_seq = "4" }
+U_mock.sfBuildSafe = { active = false }
+U_mock.sfBuildSafeAt = nil
+U_mock.status = { started = "1", sync = "ok", speed = "2", speed_seq = "4" }
+U_mock.sfOnStatus(U_mock.status)
 U_mock.lastSpeedReq = nil
 package.loaded["mpfever_sf_gui_event"]("action-modulebuilder", "click", {})
 package.loaded["mpfever_sf_gui_event"]("action-modulebuilder", "click", {})
@@ -303,8 +272,25 @@ package.loaded["mpfever_sf_gui_event"]("action-modulebuilder", "click", {})
 
     L.execute("""
 MOCK_LINES = {}
+MOCK_CLOCK = 200.6
+U_mock.status = { started = "1", sync = "ok", speed = "0", speed_seq = "5", speed_by = "Daniel (Build-Safe)" }
+U_mock.sfOnStatus(U_mock.status)
+package.loaded["mpfever_sf_gui_event"]("mainView", "select-world", {})
+MOCK_CLOCK = 201.0
+U_mock.sfOnTick(MOCK_CLOCK)
+""")
+    check("Build-Safe auto-resumes previous speed (x2) after exiting module editor",
+          int(L.eval("#MOCK_LINES")) == 1
+          and int(L.eval("MOCK_LINES[1].payload.speed")) == 2
+          and int(L.eval("U_mock.lastSpeedReq")) == 2)
+
+    L.execute("""
+MOCK_LINES = {}
 MOCK_CLOCK = 205.0
-U_mock.status = { started = "1", sync = "ok", speed = "2", speed_seq = "4" }
+U_mock.sfBuildSafe = { active = false }
+U_mock.sfBuildSafeAt = nil
+U_mock.status = { started = "1", sync = "ok", speed = "2", speed_seq = "6" }
+U_mock.sfOnStatus(U_mock.status)
 U_mock.sfOnToolAction("ACTION_TERRAIN_MODIFIER_RAISE", {})
 """)
     check("U.sfOnToolAction pauses terrain tool at x2",
@@ -313,7 +299,10 @@ U_mock.sfOnToolAction("ACTION_TERRAIN_MODIFIER_RAISE", {})
     L.execute("""
 MOCK_LINES = {}
 MOCK_CLOCK = 210.0
-U_mock.status = { started = "1", sync = "ok", speed = "2", speed_seq = "4" }
+U_mock.sfBuildSafe = { active = false }
+U_mock.sfBuildSafeAt = nil
+U_mock.status = { started = "1", sync = "ok", speed = "2", speed_seq = "7" }
+U_mock.sfOnStatus(U_mock.status)
 package.loaded["mpfever_sf_gui_event"]("streetBuilder", "builder.proposalPrepareForApply", { { proposal = { addedSegments = { 1 }, addedNodes = { 1 } } } })
 """)
     check("guiHandleEvent ignores small proposal at x2",
@@ -322,11 +311,37 @@ package.loaded["mpfever_sf_gui_event"]("streetBuilder", "builder.proposalPrepare
     L.execute("""
 MOCK_LINES = {}
 MOCK_CLOCK = 215.0
-U_mock.status = { started = "1", sync = "ok", speed = "2", speed_seq = "4" }
+U_mock.sfBuildSafe = { active = false }
+U_mock.sfBuildSafeAt = nil
+U_mock.status = { started = "1", sync = "ok", speed = "4", speed_seq = "8" }
+U_mock.sfOnStatus(U_mock.status)
 package.loaded["mpfever_sf_gui_event"]("trackBuilder", "builder.proposalPrepareForApply", { { proposal = { addedSegments = { 1,2,3,4,5,6 }, addedNodes = { 1,2 } } } })
 """)
-    check("guiHandleEvent pauses large proposal at x2",
+    check("guiHandleEvent pauses large proposal at x4",
           int(L.eval("#MOCK_LINES")) == 1 and int(L.eval("MOCK_LINES[1].payload.speed")) == 0)
+
+    L.execute("""
+MOCK_LINES = {}
+MOCK_CLOCK = 215.5
+U_mock.status = { started = "1", sync = "ok", speed = "0", speed_seq = "9", speed_by = "Daniel (Build-Safe)" }
+U_mock.sfOnStatus(U_mock.status)
+package.loaded["mpfever_sf_gui_event"]("trackBuilder", "builder.proposalApply", {})
+MOCK_CLOCK = 216.4
+U_mock.sfOnTick(MOCK_CLOCK)
+""")
+    check("Build-Safe auto-resumes previous speed (x4) after large proposalApply",
+          int(L.eval("#MOCK_LINES")) == 1
+          and int(L.eval("MOCK_LINES[1].payload.speed")) == 4
+          and int(L.eval("U_mock.lastSpeedReq")) == 4)
+
+    L.execute("""
+MOCK_LINES = {}
+MOCK_CLOCK = 220.0
+U_mock.sfBuildSafe = { active = true, kind = "modulebuilder", prevSpeed = 2, pausedAt = 219.0, lastActivityAt = 219.0, seenPaused = true }
+U_mock.sfBeforeSendCommand({ name = "makeGameSetSpeedCmd", args = { 1 } })
+""")
+    check("Manual makeGameSetSpeedCmd clears active Build-Safe auto-resume",
+          not bool(L.eval("U_mock.sfBuildSafe.active")))
 
     print(f"\n{len(fails)} failure(s)" if fails else "\nall passed")
     sys.exit(1 if fails else 0)
