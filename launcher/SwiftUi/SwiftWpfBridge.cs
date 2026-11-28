@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Windows.Forms;
 using System.Windows.Forms.Integration;
@@ -54,7 +56,7 @@ namespace MPFever
             bool timed = line.Length > 13 && line[2] == ':' && line[12] == ' ';
             string time = timed ? line.Substring(0, 8) : "";
             string text = timed ? line.Substring(13) : line;
-            view.AppendLog(time, text, colorOf(text, level));
+            view.AppendLog(time, text, colorOf(text, level), level);
         }
 
         public void ClearLogs() => view.ClearLogs();
@@ -109,6 +111,57 @@ namespace MPFever
                 },
                 GetLanguages = BuildSwiftLanguageOptions,
                 ChooseLanguage = ChooseLanguage,
+                SelectProfile = key =>
+                {
+                    bool guest = relay == null && clients.Count > 0 && Options.HostSession != null;
+                    if (guest) return;
+                    var kind = SwiftProfiles.Parse(key);
+                    SwiftProfiles.Save(kind);
+                    foreach (var g in games.ToList()) g.WriteSettings();
+                    var spec = SwiftProfiles.GetSpec(kind);
+                    Log.Dim("SwiftFever profile set to " + spec.DisplayName + " (applies on next game launch)");
+                    SyncSwiftWpf();
+                },
+                OpenSummary = () =>
+                {
+                    try
+                    {
+                        string logPath = GetLatestSessionLogPath();
+                        SwiftSessionSummary summary = !string.IsNullOrEmpty(logPath) && File.Exists(logPath)
+                            ? SwiftSessionAnalyzer.AnalyzeFile(logPath)
+                            : SwiftSessionAnalyzer.AnalyzeLines(wpfLogHistory.Select(x => x.Item1));
+                        if (string.IsNullOrWhiteSpace(summary.Profile))
+                            summary.Profile = CurrentSwiftSpec.DisplayName;
+                        offerSessionSummary = false;
+                        SyncSwiftWpf();
+                        SwiftSummaryWindow.ShowFor(summary, this);
+                    }
+                    catch (Exception ex) { Log.W("Session summary: " + ex.Message); }
+                },
+                GetRecentHosts = () => SwiftRecentHosts.Load(),
+                CopyHostAddress = addr =>
+                {
+                    try { if (!string.IsNullOrWhiteSpace(addr)) Clipboard.SetText(addr.Trim()); }
+                    catch { }
+                },
+                SetDefaultRelay = addr =>
+                {
+                    if (string.IsNullOrWhiteSpace(addr)) return;
+                    string clean = addr.Trim();
+                    SaveSetting("relay", clean);
+                    SwiftRecentHosts.Record(clean, "Relay");
+                    Log.Dim("Default relay set to " + clean);
+                    SyncSwiftWpf();
+                },
+                TogglePinHost = addr => { SwiftRecentHosts.TogglePin(addr); },
+                RemoveRecentHost = addr => { SwiftRecentHosts.Remove(addr); },
+                ConnectRecentHost = addr =>
+                {
+                    if (string.IsNullOrWhiteSpace(addr)) return;
+                    string clean = addr.Trim();
+                    hostBox.Text = clean;
+                    try { Clipboard.SetText(clean); } catch { }
+                },
             });
             if (wpfHost == null) return;
 
@@ -176,6 +229,24 @@ namespace MPFever
             var guideColor = gameMissing ? Theme.Danger : installing ? Theme.Info : Theme.Warning;
             string guideText = showGuide ? (hint?.Text ?? "").Replace("\n\n", "  ").Replace("\n", " ") : "";
 
+            double fMs, aMs; int totalDrifts;
+            lock (perfGate) { fMs = perfAvgFastMs; aMs = perfAvgAuditMs; totalDrifts = perfTotalDrifts; }
+            string perfText = (fMs >= 0 || aMs >= 0)
+                ? ((fMs >= 0 ? string.Format(CultureInfo.InvariantCulture, "{0:0} ms", fMs) : "—")
+                   + " / "
+                   + (aMs >= 0 ? string.Format(CultureInfo.InvariantCulture, "{0:0} ms", aMs) : "—"))
+                : "— / —";
+            bool hasSessionTelemetry = relay != null || clients.Count > 0 || resyncId > 0 || totalDrifts > 0;
+            string stabilityText = hasSessionTelemetry
+                ? string.Format(CultureInfo.InvariantCulture, "{0} resyncs · Option B: {1}", resyncId, totalDrifts)
+                : "—";
+            bool guest = relay == null && clients.Count > 0 && Options.HostSession != null;
+            var activeProf = CurrentSwiftProfile;
+            var activeSpec = SwiftProfiles.GetSpec(activeProf);
+            string profTip = SwiftProfiles.UiDescription(activeProf) + (guest ? " (" + SwiftProfiles.UiNote(true) + ")" : "");
+            string relayAddr = "";
+            try { relayAddr = RelayConf(LoadSettings(), "relay").Trim(); } catch { }
+
             var snap = new SwiftUiSnapshot
             {
                 BrandName = ForkBrand.AppName,
@@ -227,6 +298,17 @@ namespace MPFever
                 ClearText = T("Effacer", "Clear"),
                 ReportText = T("Signaler un problème", "Report a problem"),
                 GamePath = gameLabel?.Text ?? "",
+
+                PerfMetricsText = perfText,
+                StabilityText = stabilityText,
+                GameRamText = GameRamDisplay(),
+                ActiveProfileKey = activeSpec.Key,
+                ProfileReadOnly = guest,
+                ProfileTooltip = profTip,
+                HighlightSummary = offerSessionSummary,
+                CurrentRelayAddress = relayAddr,
+                SummaryBtnText = L.Code == "pl" ? "Podsumowanie" : "Summary",
+                RecentHostsBtnText = (L.Code == "pl" ? "Ostatnie hosty" : "Recent Hosts") + "  ▾",
             };
             wpfHost.Apply(snap);
         }

@@ -3,13 +3,13 @@
 **Play Transport Fever 3 together with lower sync overhead, a streamlined Midnight Cobalt launcher, and an ultra-compact in-game HUD — based on [MPFever](https://github.com/dkdknight/MPFever) by dkdknight.**
 
 [![Latest release](https://img.shields.io/github/v/release/Dan1el-19/SwiftFever?label=download)](https://github.com/Dan1el-19/SwiftFever/releases/latest)
-[![CI](https://github.com/Dan1el-19/SwiftFever/actions/workflows/ci.yml/badge.svg?branch=private-fast)](https://github.com/Dan1el-19/SwiftFever/actions/workflows/ci.yml)
+[![CI](https://github.com/Dan1el-19/SwiftFever/actions/workflows/ci.yml/badge.svg?branch=swift)](https://github.com/Dan1el-19/SwiftFever/actions/workflows/ci.yml)
 [![Game Build](https://img.shields.io/badge/Transport%20Fever%203-build%2040444-3B82F6)](#before-you-start)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-green)](LICENSE)
 
 Each player runs their own copy of Transport Fever 3. SwiftFever replays every player's actions across all connected games at the same game step, checks state hashes, and keeps companies, infrastructure, and simulation pace aligned.
 
-> **Branch & development note:** Active SwiftFever work lives on **`private-fast`** (`main` mirrors upstream `dkdknight/MPFever` for clean rebases). Always back up your savegames before long sessions.
+> **Branch & development note:** Active SwiftFever work lives on **`swift`** (`main` mirrors upstream `dkdknight/MPFever` for clean rebases). Always back up your savegames before long sessions.
 
 ---
 
@@ -29,9 +29,9 @@ Each player runs their own copy of Transport Fever 3. SwiftFever replays every p
 
 ## What SwiftFever changes over MPFever
 
-1. **Private Fast performance tuning (`MPFEVER_PRIVATE_FAST`)**
-   - Reduces checksum, diagnostic, and sync overhead for smoother private multiplayer sessions (9 structural audit groups rotated sequentially).
-   - Smarter soft drift recovery (Option B resync decision) to avoid unnecessary full-world reloads during minor transient drift.
+1. **SwiftFever Performance Profiles (`Vanilla` / `Relaxed` / `Swift`)**
+   - Selectable in **Settings** (`swift.profile`) or via `MPFEVER_SWIFT_PROFILE` (`vanilla`, `relaxed`, `swift`; legacy `MPFEVER_PRIVATE_FAST=0` falls back to `vanilla`).
+   - **`Vanilla`** preserves strict upstream MPFever sync behavior; **`Relaxed`** (default) enables 2-tier Fast + Audit checksum rotation (9 structural groups), lightweight vehicle hashing, `warn-only` Option B soft drift recovery, and disables heavy diagnostic dumps; **`Swift`** widens Fast/Audit intervals and adds soft terrain-alignment (`al`/`ar`) tolerance for large modpacks.
 2. **Redesigned Midnight Cobalt Bento Launcher**
    - Unified header bar combining launch/session controls, speed selector, `⚙ Settings`, and language picker.
    - Asymmetric telemetry Bento grid (`Players`, `Speed`, `Actions relayed`, elevated `Sync`), sunken log console, and clean status footer (`by Dan1el-19 based on dkdknight`).

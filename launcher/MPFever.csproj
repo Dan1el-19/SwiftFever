@@ -39,7 +39,8 @@
     <EmbeddedResource Include="lang.json" LogicalName="lang.json" />
     <!-- (0.7.0) the game options of the feature modules, for the dedicated server's settings window (tools/gen_gameopts.py) -->
     <EmbeddedResource Include="gameopts.json" LogicalName="gameopts.json" />
-    <!-- SwiftFever WPF Midnight Cobalt Bento dashboard layout -->
+    <!-- SwiftFever WPF Midnight Cobalt Bento dashboard & session summary layouts -->
     <EmbeddedResource Include="SwiftUi\SwiftDashboard.xaml" LogicalName="SwiftDashboard.xaml" />
+    <EmbeddedResource Include="SwiftUi\SwiftSummaryWindow.xaml" LogicalName="SwiftSummaryWindow.xaml" />
   </ItemGroup>
 </Project>

@@ -141,7 +141,9 @@ namespace MPFever
         static string Value(Opt o, bool on) => on ? o.OnValue : o.OffValue;
 
         /// <summary>The session settings of this game as the host sends them ("KEY=value;..."), every one.</summary>
-        public static string SessionPayload() => string.Join(";", All.Where(o => o.Session).Select(o => o.Key + "=" + Value(o, IsOn(o))));
+        public static string SessionPayload() =>
+            string.Join(";", All.Where(o => o.Session).Select(o => o.Key + "=" + Value(o, IsOn(o))))
+            + ";" + SwiftProfiles.EnvKey + "=" + SwiftProfiles.GetSpec(SwiftProfiles.Saved()).Key;
 
         public static Dictionary<string, string> ParsePayload(string s)
         {
@@ -199,6 +201,10 @@ namespace MPFever
             // (0.7.13: the gone settings unset, see ExpBlocked; never a second line of a setting that would come back)
             if (ExpBlockOn(Environment.GetEnvironmentVariable("MPFEVER_EXPBLOCK")))
                 foreach (var k in ExpBlocked) if (!All.Any(o => o.Key == k)) lines.Add(k + "=");
+            string profileKey = HostSession != null && HostSession.TryGetValue(SwiftProfiles.EnvKey, out var hostProfile) && !string.IsNullOrWhiteSpace(hostProfile)
+                ? SwiftProfiles.GetSpec(SwiftProfiles.Parse(hostProfile)).Key
+                : SwiftProfiles.GetSpec(SwiftProfiles.Saved()).Key;
+            lines.Add(SwiftProfiles.EnvKey + "=" + profileKey);
             return string.Join("\n", lines) + "\n";
         }
 
@@ -280,6 +286,50 @@ namespace MPFever
                 return p;
             }
 
+            var kinds = new[] { SwiftProfileKind.Vanilla, SwiftProfileKind.Relaxed, SwiftProfileKind.Swift };
+            var segBtns = new ModernButton[kinds.Length];
+            var segRow = new Panel { Width = w, Height = S(40), BackColor = Theme.Bg, Margin = new Padding(0, S(2), 0, S(4)) };
+            var profileDesc = new Label { AutoSize = false, Width = w, Height = S(34), Font = Theme.Ui(8.5f), ForeColor = Theme.Muted, Margin = new Padding(0, 0, 0, S(6)) };
+            SwiftProfileKind initProfile = guest && Options.HostSession != null && Options.HostSession.TryGetValue(SwiftProfiles.EnvKey, out var hp) && !string.IsNullOrWhiteSpace(hp)
+                ? SwiftProfiles.Parse(hp)
+                : SwiftProfiles.Saved();
+
+            void SelectProfile(SwiftProfileKind k, bool save)
+            {
+                if (save && !guest) SwiftProfiles.Save(k);
+                var sp = SwiftProfiles.GetSpec(k);
+                for (int i = 0; i < kinds.Length; i++)
+                {
+                    bool sel = kinds[i] == k;
+                    segBtns[i].Active = sel;
+                    segBtns[i].Text = (guest && sel ? "• " : "") + SwiftProfiles.GetSpec(kinds[i]).DisplayName;
+                }
+                profileDesc.Text = sp.DisplayName + " — " + SwiftProfiles.UiDescription(k);
+            }
+
+            int segGap = S(6);
+            int segW = (w - segGap * 2) / 3;
+            for (int i = 0; i < kinds.Length; i++)
+            {
+                var k = kinds[i];
+                var btn = new ModernButton(ButtonKind.Segment)
+                {
+                    Text = SwiftProfiles.GetSpec(k).DisplayName,
+                    Location = new Point(i * (segW + segGap), 0),
+                    Size = new Size(i == kinds.Length - 1 ? w - 2 * (segW + segGap) : segW, S(36)),
+                    Enabled = !guest,
+                };
+                btn.Click += (s, e) => { if (!guest) SelectProfile(k, true); };
+                segBtns[i] = btn;
+                segRow.Controls.Add(btn);
+            }
+            SelectProfile(initProfile, false);
+
+            list.Controls.Add(Heading(SwiftProfiles.UiHeading()));
+            list.Controls.Add(Note(SwiftProfiles.UiNote(guest)));
+            list.Controls.Add(segRow);
+            list.Controls.Add(profileDesc);
+
             list.Controls.Add(Heading(T("Réglages de la partie", "Game settings")));
             list.Controls.Add(Note(guest
                 ? T("Choisis par l'hôte de la partie : ils sont les mêmes sur tous les jeux.", "Chosen by the game's host: they are the same on every game.")
@@ -338,6 +388,7 @@ namespace MPFever
                 foreach (var kv in boxes)
                     if (kv.Value.Enabled) { kv.Value.Checked = kv.Key.DefaultOn; Options.Set(kv.Key, kv.Key.DefaultOn); }
                 autoCb.Checked = false;
+                if (!guest) SelectProfile(SwiftProfileKind.Relaxed, true);
             };
             // (a player hosting through a relay server: its address, password and save key, RelayDialog.cs)
             var relayBtn = new ModernButton(ButtonKind.Secondary) { Text = T("Relais...", "Relay...") };

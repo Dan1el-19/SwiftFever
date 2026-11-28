@@ -6,6 +6,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Threading;
+using MPFever.SwiftUi;
 
 namespace MPFever
 {
@@ -100,7 +101,7 @@ namespace MPFever
             ok &= RunSpeedAt090();
             ok &= RunHashAdapt0817();
             ok &= RunSessionDisk094();
-            ok &= RunPrivateFast();
+            ok &= RunSwiftProfile();
             Log.W(ok ? "SELFTEST OK" : "SELFTEST FAILED");
             return ok ? 0 : 1;
         }
@@ -2691,71 +2692,178 @@ owhere-" + Guid.NewGuid().ToString("N")) == null, "  no folder: none");
             return ok;
         }
 
-        /// <summary>Private-fast fork ("Złoty Środek"): ApplyPrivateFastEnv defaults/overrides/autotest/opt-out,
-        /// and Option B drift policy (DriftParts warn-only vs hard structural resync after 2 confirmations).</summary>
-        static bool RunPrivateFast()
+        /// <summary>SwiftFever profiles (Vanilla / Relaxed / Swift), Option B drift policy,
+        /// SwiftSessionAnalyzer heuristics, and SwiftRecentHosts persistence.</summary>
+        static bool RunSwiftProfile()
         {
             bool ok = true;
-            void C(bool c, string what) { Log.W((c ? "ok    " : "FAIL  ") + "private-fast: " + what); ok &= c; }
+            void C(bool c, string what) { Log.W((c ? "ok    " : "FAIL  ") + "swift-profile: " + what); ok &= c; }
 
-            var keys = new[] { "MPFEVER_PRIVATE_FAST", "MPFEVER_SDUMP", "MPFEVER_SDUMPAFTER", "MPFEVER_INDDIGEST",
-                "MPFEVER_STEPSDIGEST", "MPFEVER_PERSONDIGEST", "MPFEVER_VEH_LIGHT" };
-            var saved = keys.ToDictionary(k => k, k => Environment.GetEnvironmentVariable(k));
+            var keys = new[]
+            {
+                "MPFEVER_SWIFT_PROFILE", "MPFEVER_PRIVATE_FAST",
+                "MPFEVER_SDUMP", "MPFEVER_SDUMPAFTER", "MPFEVER_INDDIGEST",
+                "MPFEVER_STEPSDIGEST", "MPFEVER_PERSONDIGEST", "MPFEVER_VEH_LIGHT",
+            };
+            var savedEnv = keys.ToDictionary(k => k, k => Environment.GetEnvironmentVariable(k));
+            string savedSettingsFile = MainForm.SettingsFileForTest;
+            var savedHostSession = Options.HostSession;
+            string tempSettings = Path.Combine(Path.GetTempPath(), "swiftfever_selftest_" + Guid.NewGuid().ToString("N") + ".txt");
             try
             {
+                MainForm.SettingsFileForTest = tempSettings;
+                Options.HostSession = null;
                 foreach (var k in keys) Environment.SetEnvironmentVariable(k, null);
 
-                // 1. Default PrivateFast env flags
-                var env1 = new System.Collections.Specialized.StringDictionary();
-                GameLink.ApplyPrivateFastEnv(env1, false);
-                C(env1["MPFEVER_PRIVATE_FAST"] == "1" && env1["MPFEVER_SDUMP"] == "0" && env1["MPFEVER_SDUMPAFTER"] == "0"
-                    && env1["MPFEVER_INDDIGEST"] == "0" && env1["MPFEVER_STEPSDIGEST"] == "0"
-                    && env1["MPFEVER_PERSONDIGEST"] == "0" && env1["MPFEVER_VEH_LIGHT"] == "1",
-                    "ApplyPrivateFastEnv sets all default private-fast flags");
+                // 1a. Vanilla profile
+                var envVanilla = new System.Collections.Specialized.StringDictionary();
+                GameLink.ApplySwiftEnv(envVanilla, false, SwiftProfileKind.Vanilla);
+                C(envVanilla["MPFEVER_SWIFT_PROFILE"] == "vanilla"
+                    && envVanilla["MPFEVER_SDUMP"] == null
+                    && envVanilla["MPFEVER_VEH_LIGHT"] == null,
+                    "ApplySwiftEnv sets Vanilla defaults without disabling diagnostics");
 
-                // 2. Manual overrides (both dictionary and process env) are preserved
-                var env2 = new System.Collections.Specialized.StringDictionary { ["MPFEVER_SDUMP"] = "1" };
+                // 1b. Relaxed profile
+                var envRelaxed = new System.Collections.Specialized.StringDictionary();
+                GameLink.ApplySwiftEnv(envRelaxed, false, SwiftProfileKind.Relaxed);
+                C(envRelaxed["MPFEVER_SWIFT_PROFILE"] == "relaxed"
+                    && envRelaxed["MPFEVER_SDUMP"] == "0" && envRelaxed["MPFEVER_SDUMPAFTER"] == "0"
+                    && envRelaxed["MPFEVER_INDDIGEST"] == "0" && envRelaxed["MPFEVER_STEPSDIGEST"] == "0"
+                    && envRelaxed["MPFEVER_PERSONDIGEST"] == "0" && envRelaxed["MPFEVER_VEH_LIGHT"] == "1",
+                    "ApplySwiftEnv sets Relaxed defaults");
+
+                // 1c. Swift profile
+                var envSwift = new System.Collections.Specialized.StringDictionary();
+                GameLink.ApplySwiftEnv(envSwift, false, SwiftProfileKind.Swift);
+                var swiftSpec = SwiftProfiles.GetSpec(SwiftProfileKind.Swift);
+                C(envSwift["MPFEVER_SWIFT_PROFILE"] == "swift"
+                    && envSwift["MPFEVER_SDUMP"] == "0" && envSwift["MPFEVER_VEH_LIGHT"] == "1"
+                    && swiftSpec.FastEverySeconds == 28 && swiftSpec.AuditEverySeconds == 80
+                    && swiftSpec.RelaxedTownAlign && swiftSpec.CostWarnSeconds > 0.3,
+                    "ApplySwiftEnv and SwiftProfileSpec configure Swift profile");
+
+                // 1d. Manual overrides (both dictionary and process env) are preserved
+                var envOverride = new System.Collections.Specialized.StringDictionary { ["MPFEVER_SDUMP"] = "1" };
                 Environment.SetEnvironmentVariable("MPFEVER_VEH_LIGHT", "0");
-                GameLink.ApplyPrivateFastEnv(env2, false);
-                C(env2["MPFEVER_SDUMP"] == "1" && env2["MPFEVER_VEH_LIGHT"] == null && env2["MPFEVER_STEPSDIGEST"] == "0",
-                    "ApplyPrivateFastEnv respects manual overrides");
+                GameLink.ApplySwiftEnv(envOverride, false, SwiftProfileKind.Relaxed);
+                C(envOverride["MPFEVER_SDUMP"] == "1" && envOverride["MPFEVER_VEH_LIGHT"] == null && envOverride["MPFEVER_STEPSDIGEST"] == "0",
+                    "ApplySwiftEnv respects manual overrides");
                 Environment.SetEnvironmentVariable("MPFEVER_VEH_LIGHT", null);
 
-                // 3. Disabled for autotest=true
-                var env3 = new System.Collections.Specialized.StringDictionary();
-                GameLink.ApplyPrivateFastEnv(env3, true);
-                C(env3.Count == 0, "ApplyPrivateFastEnv is a no-op when isAutotest=true");
+                // 1e. No-op when isAutotest=true
+                var envAuto = new System.Collections.Specialized.StringDictionary();
+                GameLink.ApplySwiftEnv(envAuto, true, SwiftProfileKind.Swift);
+                C(envAuto.Count == 0, "ApplySwiftEnv is a no-op when isAutotest=true");
 
-                // 4. Disabled when MPFEVER_PRIVATE_FAST=0
+                // 1f. Legacy MPFEVER_PRIVATE_FAST=0 -> Vanilla, MPFEVER_SWIFT_PROFILE precedence
                 Environment.SetEnvironmentVariable("MPFEVER_PRIVATE_FAST", "0");
-                var env4 = new System.Collections.Specialized.StringDictionary();
-                GameLink.ApplyPrivateFastEnv(env4, false);
-                C(!GameLink.PrivateFastEnabled && env4.Count == 0, "ApplyPrivateFastEnv is disabled when MPFEVER_PRIVATE_FAST=0");
+                var envLegacy = new System.Collections.Specialized.StringDictionary();
+                GameLink.ApplySwiftEnv(envLegacy, false);
+                C(SwiftProfiles.Current() == SwiftProfileKind.Vanilla && envLegacy["MPFEVER_SWIFT_PROFILE"] == "vanilla",
+                    "MPFEVER_PRIVATE_FAST=0 falls back to Vanilla");
+
+                Environment.SetEnvironmentVariable("MPFEVER_SWIFT_PROFILE", "swift");
+                C(SwiftProfiles.Current() == SwiftProfileKind.Swift,
+                    "MPFEVER_SWIFT_PROFILE takes precedence over MPFEVER_PRIVATE_FAST=0");
+
+                // 2. Option B drift policy vs hard structural resync
+                var driftOnly = new[] { "persons", "vehicles", "stocks" };
+                var hardOnly = new[] { "constructions" };
+                var mixed = new[] { "persons", "edges" };
+
+                C(!MainForm.ShouldAutoResyncDrift(true, null) && MainForm.ShouldAutoResyncDrift(true, "1") && MainForm.ShouldAutoResyncDrift(false, null),
+                    "ShouldAutoResyncDrift suppresses drift resync in Swift/Relaxed unless MPFEVER_DRIFTRESYNC=1");
+                C(MainForm.DecideResync(driftOnly, 0, 600, 600, true, null) == null,
+                    "Option B: DriftParts-only never auto-resyncs in Swift/Relaxed");
+                C(MainForm.DecideResync(driftOnly, 0, 600, 600, true, "1") == "drift",
+                    "Option B: MPFEVER_DRIFTRESYNC=1 re-enables drift auto-resync");
+                C(MainForm.DecideResync(driftOnly, 0, 600, 600, false, null) == "drift",
+                    "Vanilla mode: DriftParts-only auto-resyncs after DriftResyncSeconds");
+                C(MainForm.DecideResync(hardOnly, 1, 0, 600, true, null) == null
+                    && MainForm.DecideResync(hardOnly, 2, 0, 600, true, null) == "hard"
+                    && MainForm.DecideResync(hardOnly, 2, 0, 30, true, null) == null,
+                    "Hard structural diff triggers resync after 2 confirmations (respecting cooldown)");
+                C(MainForm.DecideResync(mixed, 2, 0, 600, true, null) == "hard",
+                    "Mixed drift + hard structural diff triggers hard resync after 2 confirmations");
+
+                // 3. SwiftSessionAnalyzer on synthetic multi-resync log
+                var sampleLog = new[]
+                {
+                    "20:00:00.000 Game started",
+                    "20:00:01.000 SwiftFever profile: Swift",
+                    "20:09:50.000 Speed: x2",
+                    "20:10:00.000 Action makeWorldBuildProposalCmd by P1 at time 1000 (non-native scripted) (4000 bytes)",
+                    "20:10:05.000 Action makeWorldBuildProposalCmd by P1 at time 1020 (native build) (2000 bytes)",
+                    "20:10:08.000 Action terrainEdit by P1 at time 1040 (5000 bytes)",
+                    "20:10:15.000 === Resynchronisation #1 on the host's game (difference: edges) ===",
+                    "20:10:35.000 === Resynchronisation #1 done in 20 s ===",
+                    "20:20:00.000 Speed: x4",
+                    "20:20:10.000 Action makeWorldBuildProposalCmd by P2 at time 2000 (native build) (150 KB)",
+                    "20:20:20.000 === Resynchronisation #2 on the host's game (difference: town stats differ) ===",
+                    "20:20:32.000 === Resynchronisation #2 done in 12 s ===",
+                    "20:30:00.000 P2: action refused by the engine {[\"fn\"]=\"makeLineUpdateCmd\",[\"why\"]=\"it belongs to company\"}",
+                    "20:35:00.000 Sync check #12 (time 5000): slight simulation drift (persons) — warn only",
+                    "20:45:30.000 Transport Fever 3 closed (code 0xC0000005).",
+                };
+                var summary = SwiftSessionAnalyzer.AnalyzeLines(sampleLog, "launcher-test.log");
+                string md = summary.ToMarkdown();
+                C(summary.Duration == new TimeSpan(0, 45, 30)
+                    && summary.Profile == "Swift"
+                    && summary.Crashed
+                    && summary.ExitInfo.Contains("0xC0000005")
+                    && summary.Resyncs.Count == 2
+                    && summary.Resyncs[0].DurationSeconds == 20
+                    && summary.Resyncs[1].Category == "town stats differ"
+                    && summary.IgnoredDrifts >= 1,
+                    "SwiftSessionAnalyzer extracts duration, profile, crash code, resyncs, and Option B drifts");
+                C(summary.Suspects.Any(s => s.Detail.Contains("makeWorldBuildProposalCmd"))
+                    && summary.Suspects.Any(s => s.Detail.Contains("terrainEdit") && s.Detail.Contains("x2"))
+                    && summary.Suspects.Any(s => s.Detail.Contains("large build") && s.Detail.Contains("x4"))
+                    && summary.Suspects.Any(s => s.Detail.Contains("makeLineUpdateCmd") && s.Detail.Contains("it belongs to company")),
+                    "SwiftSessionAnalyzer flags non-native proposal, x2/x4 heavy edits, and makeLineUpdateCmd refusal");
+                C(md.Contains("SwiftFever Session Summary") && md.Contains("Resyncs (2)") && md.Contains("Swift"),
+                    "SwiftSessionSummary.ToMarkdown formats concise markdown report");
+
+                // 4. SwiftRecentHosts parse/serialize roundtrip, dedup, 5-entry cap, and pinning
+                var roundtripInput = new List<SwiftRecentHost>
+                {
+                    new SwiftRecentHost { Address = "host1.example:28090", Label = "Main|Relay;1", LastUsedUtc = "2026-11-28 19:00", Pinned = true },
+                    new SwiftRecentHost { Address = "steam:76561198000000000", Label = "", LastUsedUtc = "2026-11-28 18:00", Pinned = false },
+                };
+                var parsedHosts = SwiftRecentHosts.Parse(SwiftRecentHosts.Serialize(roundtripInput));
+                C(parsedHosts.Count == 2
+                    && parsedHosts[0].Address == "host1.example:28090"
+                    && parsedHosts[0].Label == "Main|Relay;1"
+                    && parsedHosts[0].Pinned
+                    && parsedHosts[1].Address == "steam:76561198000000000"
+                    && !parsedHosts[1].Pinned,
+                    "SwiftRecentHosts Serialize/Parse roundtrip preserves escaping and fields");
+
+                File.WriteAllText(tempSettings, "");
+                SwiftRecentHosts.Record("10.0.0.1:28090", "First");
+                SwiftRecentHosts.Record("10.0.0.2:28090", "Second");
+                SwiftRecentHosts.TogglePin("10.0.0.1:28090");
+                SwiftRecentHosts.Record("10.0.0.3:28090");
+                SwiftRecentHosts.Record("10.0.0.4:28090");
+                SwiftRecentHosts.Record("10.0.0.5:28090");
+                SwiftRecentHosts.Record("10.0.0.6:28090");
+                var capped = SwiftRecentHosts.Record("10.0.0.3:28090", "ThreeUpdated");
+                C(capped.Count == SwiftRecentHosts.MaxEntries
+                    && capped[0].Address == "10.0.0.1:28090" && capped[0].Pinned
+                    && capped.Count(h => h.Address == "10.0.0.3:28090") == 1
+                    && capped.First(h => h.Address == "10.0.0.3:28090").Label == "ThreeUpdated",
+                    "SwiftRecentHosts enforces 5-entry cap, deduplicates, and keeps pinned hosts");
+                var afterRemove = SwiftRecentHosts.Remove("10.0.0.3:28090");
+                C(afterRemove.Count == 4 && afterRemove.All(h => h.Address != "10.0.0.3:28090"),
+                    "SwiftRecentHosts.Remove deletes matching host");
             }
             finally
             {
-                foreach (var kv in saved) Environment.SetEnvironmentVariable(kv.Key, kv.Value);
+                Options.HostSession = savedHostSession;
+                MainForm.SettingsFileForTest = savedSettingsFile;
+                try { if (File.Exists(tempSettings)) File.Delete(tempSettings); } catch { }
+                foreach (var kv in savedEnv) Environment.SetEnvironmentVariable(kv.Key, kv.Value);
             }
-
-            // 5. Option B drift policy vs hard structural resync
-            var driftOnly = new[] { "persons", "vehicles", "stocks" };
-            var hardOnly = new[] { "constructions" };
-            var mixed = new[] { "persons", "edges" };
-
-            C(!MainForm.ShouldAutoResyncDrift(true, null) && MainForm.ShouldAutoResyncDrift(true, "1") && MainForm.ShouldAutoResyncDrift(false, null),
-                "ShouldAutoResyncDrift suppresses drift resync in PrivateFast unless MPFEVER_DRIFTRESYNC=1");
-            C(MainForm.DecideResync(driftOnly, 0, 600, 600, true, null) == null,
-                "Option B: DriftParts-only never auto-resyncs in PrivateFast");
-            C(MainForm.DecideResync(driftOnly, 0, 600, 600, true, "1") == "drift",
-                "Option B: MPFEVER_DRIFTRESYNC=1 re-enables drift auto-resync");
-            C(MainForm.DecideResync(driftOnly, 0, 600, 600, false, null) == "drift",
-                "Upstream mode: DriftParts-only auto-resyncs after DriftResyncSeconds");
-            C(MainForm.DecideResync(hardOnly, 1, 0, 600, true, null) == null
-                && MainForm.DecideResync(hardOnly, 2, 0, 600, true, null) == "hard"
-                && MainForm.DecideResync(hardOnly, 2, 0, 30, true, null) == null,
-                "Hard structural diff triggers resync after 2 confirmations (respecting cooldown)");
-            C(MainForm.DecideResync(mixed, 2, 0, 600, true, null) == "hard",
-                "Mixed drift + hard structural diff triggers hard resync after 2 confirmations");
 
             return ok;
         }
