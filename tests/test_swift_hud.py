@@ -144,23 +144,23 @@ def main():
 
     # 5. 5.3 Build-Safe Pause helpers
     check("SF.checkBuildSafeTrigger disabled when buildsafe != 1",
-          not bool(L.eval('select(1, SF.checkBuildSafeTrigger({ buildsafe = "0" }, { started = "1", sync = "ok", speed = "2" }, { kind = "modulebuilder" }))')))
+          not bool(L.eval('(SF.checkBuildSafeTrigger({ buildsafe = "0" }, { started = "1", sync = "ok", speed = "2" }, { kind = "modulebuilder" }))')))
     check("SF.checkBuildSafeTrigger false for normal build on x1",
-          not bool(L.eval('select(1, SF.checkBuildSafeTrigger({ buildsafe = "1" }, { started = "1", sync = "ok", speed = "1" }, { kind = "build", size = 500 }))')))
+          not bool(L.eval('(SF.checkBuildSafeTrigger({ buildsafe = "1" }, { started = "1", sync = "ok", speed = "1" }, { kind = "build", size = 500 }))')))
     check("SF.checkBuildSafeTrigger false for large build on x1",
-          not bool(L.eval('select(1, SF.checkBuildSafeTrigger({ buildsafe = "1" }, { started = "1", sync = "ok", speed = "1" }, { kind = "build", size = 200000 }))')))
+          not bool(L.eval('(SF.checkBuildSafeTrigger({ buildsafe = "1" }, { started = "1", sync = "ok", speed = "1" }, { kind = "build", size = 200000 }))')))
     check("SF.checkBuildSafeTrigger true for modulebuilder on x1",
-          bool(L.eval('select(1, SF.checkBuildSafeTrigger({ buildsafe = "1" }, { started = "1", sync = "ok", speed = "1" }, { kind = "modulebuilder" }))')))
+          bool(L.eval('(SF.checkBuildSafeTrigger({ buildsafe = "1" }, { started = "1", sync = "ok", speed = "1" }, { kind = "modulebuilder" }))')))
     check("SF.checkBuildSafeTrigger false for modulebuilder when paused (speed 0)",
-          not bool(L.eval('select(1, SF.checkBuildSafeTrigger({ buildsafe = "1" }, { started = "1", sync = "ok", speed = "0" }, { kind = "modulebuilder" }))')))
+          not bool(L.eval('(SF.checkBuildSafeTrigger({ buildsafe = "1" }, { started = "1", sync = "ok", speed = "0" }, { kind = "modulebuilder" }))')))
     check("SF.checkBuildSafeTrigger true for terrain on x2",
-          bool(L.eval('select(1, SF.checkBuildSafeTrigger({ buildsafe = "1" }, { started = "1", sync = "ok", speed = "2" }, { kind = "terrain" }))')))
+          bool(L.eval('(SF.checkBuildSafeTrigger({ buildsafe = "1" }, { started = "1", sync = "ok", speed = "2" }, { kind = "terrain" }))')))
     check("SF.checkBuildSafeTrigger false for terrain on x1",
-          not bool(L.eval('select(1, SF.checkBuildSafeTrigger({ buildsafe = "1" }, { started = "1", sync = "ok", speed = "1" }, { kind = "terrain" }))')))
+          not bool(L.eval('(SF.checkBuildSafeTrigger({ buildsafe = "1" }, { started = "1", sync = "ok", speed = "1" }, { kind = "terrain" }))')))
     check("SF.checkBuildSafeTrigger true for large build (>102400) on x4",
-          bool(L.eval('select(1, SF.checkBuildSafeTrigger({ buildsafe = "1" }, { started = "1", sync = "ok", speed = "4" }, { kind = "build", size = 102401 }))')))
+          bool(L.eval('(SF.checkBuildSafeTrigger({ buildsafe = "1" }, { started = "1", sync = "ok", speed = "4" }, { kind = "build", size = 102401 }))')))
     check("SF.checkBuildSafeTrigger false during resync",
-          not bool(L.eval('select(1, SF.checkBuildSafeTrigger({ buildsafe = "1" }, { started = "1", sync = "resync", speed = "4" }, { kind = "modulebuilder" }))')))
+          not bool(L.eval('(SF.checkBuildSafeTrigger({ buildsafe = "1" }, { started = "1", sync = "resync", speed = "4" }, { kind = "modulebuilder" }))')))
     check("SF.estimateProposalSize measures table proposal safely",
           int(L.eval('SF.estimateProposalSize({ args = { { addedNodes = { 1, 2, 3 }, text = string.rep("x", 300) } } })')) > 300)
 
