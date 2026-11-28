@@ -68,8 +68,12 @@ def main():
     check("mpfever_ui.script.lua persists buildsafe in saveGlobalPrefs", 'buildsafe=' in ui_src)
     check("mpfever_ui.script.lua passes react, builtin, defaultWindowApi to applySession",
           "react = react, builtin = builtin, defaultWindowApi = defaultWindowApi" in ui_src)
+    check("mpfever_ui.script.lua hooks U.sfOnToolAction in getActionParams",
+          "U.sfOnToolAction" in ui_src)
     check("mpfever_bridge.script.lua hooks mpfever_sf_gui_event in guiHandleEvent",
           'package.loaded["mpfever_sf_gui_event"]' in br_src)
+    check("mpfever_bridge.script.lua sends build_safe speed_req on native modulebuilder deferred build",
+          'send("speed_req", { speed = 0, reason = "build_safe" })' in br_src)
 
     L = load_sf()
 
@@ -132,15 +136,18 @@ def main():
           bool(L.eval('SF.nextSpeedSeq(seqState, { started = "1", sync = "ok", speed_seq = "6" }, 35)'))
           and abs(float(L.eval("seqState.untilAt")) - 38.5) < 1e-6)
 
-    # SF.parseSpeedToastOffset
+    # SF.parseSpeedToastOffset & SF.speedToastWidth
     dx, dy = L.eval("SF.parseSpeedToastOffset(nil)")
-    check("SF.parseSpeedToastOffset default", abs(dx - 0.83) < 1e-6 and abs(dy - 0.87) < 1e-6, f"{dx},{dy}")
+    check("SF.parseSpeedToastOffset default", abs(dx - 0.855) < 1e-6 and abs(dy - 0.895) < 1e-6, f"{dx},{dy}")
     cx, cy = L.eval('SF.parseSpeedToastOffset("0.80, 0.85")')
     check("SF.parseSpeedToastOffset custom", abs(cx - 0.80) < 1e-6 and abs(cy - 0.85) < 1e-6, f"{cx},{cy}")
     lx, ly = L.eval('SF.parseSpeedToastOffset("-0.5, 1.5")')
     check("SF.parseSpeedToastOffset clamps [0.0, 0.96]", abs(lx - 0.0) < 1e-6 and abs(ly - 0.96) < 1e-6, f"{lx},{ly}")
     bx, by = L.eval('SF.parseSpeedToastOffset("invalid")')
-    check("SF.parseSpeedToastOffset invalid falls back to default", abs(bx - 0.83) < 1e-6 and abs(by - 0.87) < 1e-6, f"{bx},{by}")
+    check("SF.parseSpeedToastOffset invalid falls back to default", abs(bx - 0.855) < 1e-6 and abs(by - 0.895) < 1e-6, f"{bx},{by}")
+    w_short = int(L.eval('SF.speedToastWidth("> Daniel (x1)")'))
+    w_long = int(L.eval('SF.speedToastWidth(">>> VeryLongPlayerName (x4)")'))
+    check("SF.speedToastWidth scales compactly within [96, 200]", 96 <= w_short < w_long <= 200 and w_short < 140, f"{w_short},{w_long}")
 
     # 5. 5.3 Build-Safe Pause helpers
     check("SF.checkBuildSafeTrigger disabled when buildsafe != 1",
@@ -159,10 +166,22 @@ def main():
           not bool(L.eval('(SF.checkBuildSafeTrigger({ buildsafe = "1" }, { started = "1", sync = "ok", speed = "1" }, { kind = "terrain" }))')))
     check("SF.checkBuildSafeTrigger true for large build (>102400) on x4",
           bool(L.eval('(SF.checkBuildSafeTrigger({ buildsafe = "1" }, { started = "1", sync = "ok", speed = "4" }, { kind = "build", size = 102401 }))')))
+    check("SF.checkBuildSafeTrigger true for large flag build on x2",
+          bool(L.eval('(SF.checkBuildSafeTrigger({ buildsafe = "1" }, { started = "1", sync = "ok", speed = "2" }, { kind = "build", large = true }))')))
     check("SF.checkBuildSafeTrigger false during resync",
           not bool(L.eval('(SF.checkBuildSafeTrigger({ buildsafe = "1" }, { started = "1", sync = "resync", speed = "4" }, { kind = "modulebuilder" }))')))
     check("SF.estimateProposalSize measures table proposal safely",
           int(L.eval('SF.estimateProposalSize({ args = { { addedNodes = { 1, 2, 3 }, text = string.rep("x", 300) } } })')) > 300)
+
+    # SF.inspectNativeProposal classification
+    check("SF.inspectNativeProposal ignores 1-segment small street build",
+          L.eval('SF.inspectNativeProposal("streetBuilder", { { proposal = { addedSegments = { 1 }, addedNodes = { 1, 2 } } } })') is None)
+    check("SF.inspectNativeProposal detects large road/track build (6+ segments)",
+          L.eval('SF.inspectNativeProposal("trackBuilder", { { proposal = { addedSegments = { 1,2,3,4,5,6 }, addedNodes = { 1,2 } } } }).kind') == "build")
+    check("SF.inspectNativeProposal detects new modular station placement as large build",
+          L.eval('SF.inspectNativeProposal("constructionBuilder", { { toAdd = { { fileName = "station/rail/modular_station.con", params = { modules = { [1] = {} } } } } } }).kind') == "build")
+    check("SF.inspectNativeProposal detects modular station edit (toAdd + toRemove + modules) as modulebuilder",
+          L.eval('SF.inspectNativeProposal("constructionBuilder", { { toAdd = { { params = { modules = { [1] = {} } } } }, toRemove = { 42 } } }).kind') == "modulebuilder")
 
     # 6. Runtime hook wiring via SF.applySession
     L.execute("""
@@ -267,18 +286,47 @@ U_mock.sfOnStatus(U_mock.status)
     check("U.sfOnStatus opens SfSpeedToast on subsequent speed_seq increment",
           int(L.eval("MOCK_WINS[U_mock.SfSpeedToast] or 0")) == 1)
 
-    # Build-Safe GUI event hook + debounce
+    # Build-Safe GUI event hook + debounce + native proposal + tool action + U.lastSpeedReq sync
     L.execute("""
 MOCK_LINES = {}
 MOCK_CLOCK = 200.0
 U_mock.status = { started = "1", sync = "ok", speed = "1", speed_seq = "4" }
+U_mock.lastSpeedReq = nil
 package.loaded["mpfever_sf_gui_event"]("action-modulebuilder", "click", {})
 package.loaded["mpfever_sf_gui_event"]("action-modulebuilder", "click", {})
 """)
-    check("guiHandleEvent hook sends speed_req=0 (build_safe) once within debounce window",
+    check("guiHandleEvent hook sends speed_req=0 (build_safe) once within debounce window and updates lastSpeedReq",
           int(L.eval("#MOCK_LINES")) == 1
           and int(L.eval("MOCK_LINES[1].payload.speed")) == 0
-          and L.eval("MOCK_LINES[1].payload.reason") == "build_safe")
+          and L.eval("MOCK_LINES[1].payload.reason") == "build_safe"
+          and int(L.eval("U_mock.lastSpeedReq")) == 0)
+
+    L.execute("""
+MOCK_LINES = {}
+MOCK_CLOCK = 205.0
+U_mock.status = { started = "1", sync = "ok", speed = "2", speed_seq = "4" }
+U_mock.sfOnToolAction("ACTION_TERRAIN_MODIFIER_RAISE", {})
+""")
+    check("U.sfOnToolAction pauses terrain tool at x2",
+          int(L.eval("#MOCK_LINES")) == 1 and int(L.eval("MOCK_LINES[1].payload.speed")) == 0)
+
+    L.execute("""
+MOCK_LINES = {}
+MOCK_CLOCK = 210.0
+U_mock.status = { started = "1", sync = "ok", speed = "2", speed_seq = "4" }
+package.loaded["mpfever_sf_gui_event"]("streetBuilder", "builder.proposalPrepareForApply", { { proposal = { addedSegments = { 1 }, addedNodes = { 1 } } } })
+""")
+    check("guiHandleEvent ignores small proposal at x2",
+          int(L.eval("#MOCK_LINES")) == 0)
+
+    L.execute("""
+MOCK_LINES = {}
+MOCK_CLOCK = 215.0
+U_mock.status = { started = "1", sync = "ok", speed = "2", speed_seq = "4" }
+package.loaded["mpfever_sf_gui_event"]("trackBuilder", "builder.proposalPrepareForApply", { { proposal = { addedSegments = { 1,2,3,4,5,6 }, addedNodes = { 1,2 } } } })
+""")
+    check("guiHandleEvent pauses large proposal at x2",
+          int(L.eval("#MOCK_LINES")) == 1 and int(L.eval("MOCK_LINES[1].payload.speed")) == 0)
 
     print(f"\n{len(fails)} failure(s)" if fails else "\nall passed")
     sys.exit(1 if fails else 0)

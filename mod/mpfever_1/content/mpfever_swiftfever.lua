@@ -330,7 +330,7 @@ function SF.formatSpeedToast(st, sfT)
 end
 
 function SF.parseSpeedToastOffset(envStr)
-	local dx, dy = 0.83, 0.87
+	local dx, dy = 0.855, 0.895
 	if type(envStr) ~= "string" or envStr == "" then return dx, dy end
 	local sx, sy = envStr:match("^%s*([%+%-]?%d*%.?%d+)%s*,%s*([%+%-]?%d*%.?%d+)%s*$")
 	local x, y = tonumber(sx), tonumber(sy)
@@ -338,6 +338,10 @@ function SF.parseSpeedToastOffset(envStr)
 	if x < 0.0 then x = 0.0 elseif x > 0.96 then x = 0.96 end
 	if y < 0.0 then y = 0.0 elseif y > 0.96 then y = 0.96 end
 	return x, y
+end
+
+function SF.speedToastWidth(txt)
+	return math.max(96, math.min(200, math.floor(#tostring(txt or "") * 7 + 30)))
 end
 
 function SF.nextSpeedSeq(state, st, now)
@@ -369,10 +373,82 @@ function SF.checkBuildSafeTrigger(prefs, st, ev)
 	if ev.kind == "modulebuilder" and sp > 0 then
 		return true, "modulebuilder"
 	end
-	if (ev.kind == "terrain" or (ev.kind == "build" and (tonumber(ev.size) or 0) > 102400)) and sp >= 2 then
+	if (ev.kind == "terrain" or (ev.kind == "build" and (ev.large == true or (tonumber(ev.size) or 0) > 102400))) and sp >= 2 then
 		return true, ev.kind
 	end
 	return false, nil
+end
+
+local function safeField(obj, key)
+	if obj == nil then return nil end
+	local ok, val = pcall(function() return obj[key] end)
+	return ok and val or nil
+end
+
+local function safeCount(obj)
+	if obj == nil then return 0 end
+	local ok, n = pcall(function() return #obj end)
+	if ok and type(n) == "number" and n > 0 then return n end
+	if type(obj) == "table" then
+		local c = 0
+		for _ in pairs(obj) do c = c + 1 end
+		return c
+	end
+	return 0
+end
+
+local function hasModuleEntries(modules)
+	if modules == nil then return false end
+	if type(modules) == "table" then return next(modules) ~= nil end
+	local ok, nonEmpty = pcall(function()
+		for _ in pairs(modules) do return true end
+		return false
+	end)
+	if ok and nonEmpty then return true end
+	return safeCount(modules) > 0
+end
+
+function SF.inspectNativeProposal(toolId, param)
+	if param == nil then return nil end
+	local pr = safeField(param, 1) or safeField(param, "proposal") or param
+	if pr == nil then return nil end
+	local toAdd = safeField(pr, "toAdd") or safeField(pr, "constructionsToAdd")
+	local toRemove = safeField(pr, "toRemove")
+	local nAdd, nRem = safeCount(toAdd), safeCount(toRemove)
+	local hasModules = false
+	for i = 1, nAdd do
+		local ce = safeField(toAdd, i)
+		if ce ~= nil then
+			local con = safeField(ce, "construction")
+			local params = safeField(ce, "params") or (con and safeField(con, "params"))
+			local mods = params and safeField(params, "modules")
+			if hasModuleEntries(mods) then
+				hasModules = true
+				break
+			end
+			local fn = safeField(ce, "fileName") or (con and safeField(con, "fileName"))
+			if type(fn) == "string" then
+				local fnL = fn:lower()
+				if fnL:find("modular", 1, true) or fnL:find("station", 1, true) or fnL:find("airport", 1, true) or fnL:find("harbor", 1, true) then
+					hasModules = true
+					break
+				end
+			end
+		end
+	end
+	local st = safeField(pr, "proposal") or safeField(pr, "streetProposal")
+	local nSegs, nNodes = 0, 0
+	if st ~= nil then
+		nSegs = safeCount(safeField(st, "addedSegments")) + safeCount(safeField(st, "removedSegments"))
+		nNodes = safeCount(safeField(st, "addedNodes")) + safeCount(safeField(st, "removedNodes"))
+	end
+	if nAdd > 0 and nRem > 0 and hasModules then
+		return { kind = "modulebuilder" }
+	end
+	if hasModules or (nAdd > 0 and (nSegs >= 4 or nNodes >= 6)) or nSegs >= 6 or nNodes >= 8 or nRem >= 2 then
+		return { kind = "build", large = true, size = 150000 }
+	end
+	return nil
 end
 
 local function approxTableBytes(v, depth, seen)
@@ -422,6 +498,12 @@ function SF.estimateProposalSize(tag, serLib)
 			end
 		end
 	end
+	if bytes <= 102400 then
+		local ev = SF.inspectNativeProposal(nil, proposal)
+		if ev and (ev.large or ev.kind == "modulebuilder") then
+			return math.max(bytes, 150000)
+		end
+	end
 	return bytes
 end
 
@@ -458,11 +540,11 @@ local function registerHudOverlays(U, deps, sfT, sfTf)
 		local sub = SF.resyncStageText(U.status, sfT, sfTf)
 		local contentLayout
 		if K then
-			contentLayout = K.col { K.sfCard("elevated", {
-				K.row { vDot(K, "info", 10, 4), K.gap(7, 1), K.colored(title, K.color("Warning"), 374, "font-scale-headline") },
-				K.gap(1, 3),
-				K.muted(sub, 392),
-			}, 420, { 9, 14, 9, 14 }) }
+			contentLayout = K.col {
+				K.row { vDot(K, "Warning", 9, 4, true), K.gap(7, 1), K.colored(title, K.color("Warning"), 360, "font-scale-headline") },
+				K.gap(1, 2),
+				K.muted(sub, 376),
+			}
 		else
 			contentLayout = builtin.BoxLayout {
 				orientation = builtin.type.Orientation.Vertical,
@@ -475,7 +557,7 @@ local function registerHudOverlays(U, deps, sfT, sfTf)
 		return builtin.Window {
 			title = "",
 			id = "window.mpfever.resyncbanner",
-			initialX = 0.34,
+			initialX = 0.35,
 			initialY = 0.045,
 			movable = false,
 			closable = false,
@@ -485,7 +567,7 @@ local function registerHudOverlays(U, deps, sfT, sfTf)
 			onClose = function() end,
 			content = builtin.Component {
 				mouseTransparent = true,
-				meta = { styleSheet = K and K.style { size = { 420, -1 } } or nil },
+				meta = { styleSheet = K and K.style { size = { 392, -1 }, padding = { 4, 8, 4, 8 } } or nil },
 				layout = contentLayout,
 			},
 		}
@@ -506,11 +588,11 @@ local function registerHudOverlays(U, deps, sfT, sfTf)
 		local K = U.kit
 		local txt, colName = SF.formatSpeedToast(U.status, sfT)
 		if txt == "" then txt = "II " .. sfT("Pause", "Pause") end
+		local winW = SF.speedToastWidth(txt)
+		local textW = math.max(64, winW - 26)
 		local contentLayout
 		if K then
-			contentLayout = K.col { K.sfCard("elevated", {
-				K.row { vDot(K, colName, 9, 4, true), K.gap(7, 1), K.colored(txt, K.color(colName), 200) },
-			}, 236, { 6, 10, 6, 10 }) }
+			contentLayout = K.row { vDot(K, colName, 8, 4, true), K.gap(6, 1), K.colored(txt, K.color(colName), textW) }
 		else
 			contentLayout = builtin.BoxLayout {
 				orientation = builtin.type.Orientation.Horizontal,
@@ -530,7 +612,7 @@ local function registerHudOverlays(U, deps, sfT, sfTf)
 			onClose = function() end,
 			content = builtin.Component {
 				mouseTransparent = true,
-				meta = { styleSheet = K and K.style { size = { 236, -1 } } or nil },
+				meta = { styleSheet = K and K.style { size = { winW, -1 }, padding = { 2, 6, 2, 6 } } or nil },
 				layout = contentLayout,
 			},
 		}
@@ -570,6 +652,8 @@ function SF.applySession(U, C, deps)
 		if U.sfBuildSafeAt and now - U.sfBuildSafeAt < 2.0 then return false end
 		U.sfBuildSafeAt = now
 		U.sfBuildSafePrevSpeed = tonumber(U.status and U.status.speed)
+		U.lastSpeedReq = 0
+		U.lastSpeedAt = now
 		sendLine("speed_req", { speed = 0, reason = "build_safe" })
 		log("build-safe: auto-paused (" .. tostring(kind) .. ", prev speed=" .. tostring(U.sfBuildSafePrevSpeed) .. ")")
 		return true
@@ -593,13 +677,42 @@ function SF.applySession(U, C, deps)
 		return false
 	end
 
+	U.sfOnToolAction = function(action, def)
+		local actL = type(action) == "string" and action:lower() or ""
+		local defIdL = type(def) == "table" and type(def.id) == "string" and def.id:lower() or ""
+		local defNameL = type(def) == "table" and type(def.name) == "string" and def.name:lower() or ""
+		local joined = actL .. " " .. defIdL .. " " .. defNameL
+		if joined:find("action_terrain_modifier_", 1, true) or joined:find("terrain", 1, true) then
+			triggerBuildSafe({ kind = "terrain" })
+		elseif joined:find("module", 1, true) or joined:find("configure", 1, true) then
+			triggerBuildSafe({ kind = "modulebuilder" })
+		end
+	end
+
+	package.loaded["mpfever_sf_native_build"] = function(kind, buildId)
+		triggerBuildSafe({ kind = kind or "modulebuilder" })
+	end
+
 	package.loaded["mpfever_sf_gui_event"] = function(id, name, param)
 		local idL = type(id) == "string" and id:lower() or ""
 		local nameL = type(name) == "string" and name:lower() or ""
-		if idL:find("module", 1, true) or id == "action-modulebuilder" or nameL:find("modulebuilder", 1, true) then
+		local paramL = type(param) == "string" and param:lower() or ""
+		if idL:find("module", 1, true) or id == "action-modulebuilder" or nameL:find("module", 1, true)
+			or idL:find("configure", 1, true) or nameL:find("configure", 1, true)
+			or paramL:find("module", 1, true) or paramL:find("configure", 1, true) then
 			triggerBuildSafe({ kind = "modulebuilder" })
-		elseif nameL:find("terrain", 1, true) or idL == "terrain" then
+		elseif nameL:find("terrain", 1, true) or idL:find("terrain", 1, true) then
 			triggerBuildSafe({ kind = "terrain" })
+		elseif name == "builder.proposalPrepareForApply" then
+			local ev = SF.inspectNativeProposal(id, param)
+			if ev then triggerBuildSafe(ev) end
+		elseif name == "builder.proposalCreate" then
+			local now = os.clock()
+			if not U.sfPropCheckAt or now - U.sfPropCheckAt >= 0.35 then
+				U.sfPropCheckAt = now
+				local ev = SF.inspectNativeProposal(id, param)
+				if ev then triggerBuildSafe(ev) end
+			end
 		end
 	end
 

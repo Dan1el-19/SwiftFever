@@ -10253,6 +10253,7 @@ local function pollNativeEvents()
 			if G.buildLead and not paused then lead, why = G.buildLeadState() end
 			if G.buildLead and paused then why = leadLevel() > 0 and "the session is paused" or "no tool in hand" end
 			if not paused then pcall(G.leadFromBuild, lead, why) end
+			if not paused and G.session.started and (why == "no tool in hand" or leadLevel() == 0) then pcall(function() local f = C.IO and C.IO.open(C.DIR .. BS .. ".." .. BS .. "ui_prefs.txt", "rb"); local s = f and f:read("*a") or ""; if f then f:close() end; if s:find("buildsafe=1", 1, true) and (not G.sfBsAt or os.clock() - G.sfBsAt >= 2) then G.sfBsAt = os.clock(); send("speed_req", { speed = 0, reason = "build_safe" }); log("build-safe: auto-paused (native modulebuilder)") end end) end
 			if lead then
 				G.natRelease[#G.natRelease + 1] = { id = id, at = now, lead = true }
 				send("nat_pending", { origin = G.me, at = now, id = id, lead = true })
