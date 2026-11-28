@@ -924,29 +924,44 @@ namespace MPFever
             try { if (proc != null && !proc.HasExited) proc.Kill(); } catch { }
         }
 
-        internal static SwiftProfileKind ActiveSwiftProfile => SwiftProfiles.Current();
-        internal static bool SwiftModeActive => ActiveSwiftProfile != SwiftProfileKind.Vanilla;
+        internal static Func<string> SwiftProfileReader;
 
-        internal static void ApplySwiftEnv(System.Collections.Specialized.StringDictionary env, bool isAutotest, SwiftProfileKind? overrideProfile = null)
+        internal static string ActiveSwiftProfileKey
+        {
+            get
+            {
+                string raw = Environment.GetEnvironmentVariable("MPFEVER_SWIFT_PROFILE");
+                if (string.IsNullOrWhiteSpace(raw) && SwiftProfileReader != null) raw = SwiftProfileReader();
+                if (string.IsNullOrWhiteSpace(raw))
+                    return Environment.GetEnvironmentVariable("MPFEVER_PRIVATE_FAST") == "0" ? "vanilla" : "relaxed";
+                var v = raw.Trim().ToLowerInvariant();
+                return (v == "vanilla" || v == "swift") ? v : "relaxed";
+            }
+        }
+
+        internal static bool SwiftModeActive => ActiveSwiftProfileKey != "vanilla";
+
+        internal static void ApplySwiftEnv(System.Collections.Specialized.StringDictionary env, bool isAutotest, string overrideProfileKey = null)
         {
             if (isAutotest || env == null) return;
-            var profile = overrideProfile ?? ActiveSwiftProfile;
-            var spec = SwiftProfiles.GetSpec(profile);
+            string key = string.IsNullOrWhiteSpace(overrideProfileKey)
+                ? ActiveSwiftProfileKey
+                : overrideProfileKey.Trim().ToLowerInvariant();
+            if (key != "vanilla" && key != "swift") key = "relaxed";
             void SetDefault(string k, string v)
             {
                 if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable(k)) && string.IsNullOrEmpty(env[k])) env[k] = v;
             }
-            SetDefault(SwiftProfiles.EnvKey, spec.Key);
-            if (spec.DisableHeavyDumps)
+            SetDefault("MPFEVER_SWIFT_PROFILE", key);
+            if (key != "vanilla")
             {
                 SetDefault("MPFEVER_SDUMP", "0");
                 SetDefault("MPFEVER_SDUMPAFTER", "0");
                 SetDefault("MPFEVER_INDDIGEST", "0");
                 SetDefault("MPFEVER_STEPSDIGEST", "0");
                 SetDefault("MPFEVER_PERSONDIGEST", "0");
-            }
-            if (spec.VehLight)
                 SetDefault("MPFEVER_VEH_LIGHT", "1");
+            }
         }
 
         public void Launch(string gameDir)

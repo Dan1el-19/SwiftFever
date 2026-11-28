@@ -2715,9 +2715,11 @@ owhere-" + Guid.NewGuid().ToString("N")) == null, "  no folder: none");
                 Options.HostSession = null;
                 foreach (var k in keys) Environment.SetEnvironmentVariable(k, null);
 
+                GameLink.SwiftProfileReader = () => SwiftProfiles.GetSpec(SwiftProfiles.Current()).Key;
+
                 // 1a. Vanilla profile
                 var envVanilla = new System.Collections.Specialized.StringDictionary();
-                GameLink.ApplySwiftEnv(envVanilla, false, SwiftProfileKind.Vanilla);
+                SwiftProfiles.ApplyEnv(envVanilla, false, SwiftProfileKind.Vanilla);
                 C(envVanilla["MPFEVER_SWIFT_PROFILE"] == "vanilla"
                     && envVanilla["MPFEVER_SDUMP"] == null
                     && envVanilla["MPFEVER_VEH_LIGHT"] == null,
@@ -2725,7 +2727,7 @@ owhere-" + Guid.NewGuid().ToString("N")) == null, "  no folder: none");
 
                 // 1b. Relaxed profile
                 var envRelaxed = new System.Collections.Specialized.StringDictionary();
-                GameLink.ApplySwiftEnv(envRelaxed, false, SwiftProfileKind.Relaxed);
+                SwiftProfiles.ApplyEnv(envRelaxed, false, SwiftProfileKind.Relaxed);
                 C(envRelaxed["MPFEVER_SWIFT_PROFILE"] == "relaxed"
                     && envRelaxed["MPFEVER_SDUMP"] == "0" && envRelaxed["MPFEVER_SDUMPAFTER"] == "0"
                     && envRelaxed["MPFEVER_INDDIGEST"] == "0" && envRelaxed["MPFEVER_STEPSDIGEST"] == "0"
@@ -2734,7 +2736,7 @@ owhere-" + Guid.NewGuid().ToString("N")) == null, "  no folder: none");
 
                 // 1c. Swift profile
                 var envSwift = new System.Collections.Specialized.StringDictionary();
-                GameLink.ApplySwiftEnv(envSwift, false, SwiftProfileKind.Swift);
+                SwiftProfiles.ApplyEnv(envSwift, false, SwiftProfileKind.Swift);
                 var swiftSpec = SwiftProfiles.GetSpec(SwiftProfileKind.Swift);
                 C(envSwift["MPFEVER_SWIFT_PROFILE"] == "swift"
                     && envSwift["MPFEVER_SDUMP"] == "0" && envSwift["MPFEVER_VEH_LIGHT"] == "1"
@@ -2745,14 +2747,14 @@ owhere-" + Guid.NewGuid().ToString("N")) == null, "  no folder: none");
                 // 1d. Manual overrides (both dictionary and process env) are preserved
                 var envOverride = new System.Collections.Specialized.StringDictionary { ["MPFEVER_SDUMP"] = "1" };
                 Environment.SetEnvironmentVariable("MPFEVER_VEH_LIGHT", "0");
-                GameLink.ApplySwiftEnv(envOverride, false, SwiftProfileKind.Relaxed);
+                SwiftProfiles.ApplyEnv(envOverride, false, SwiftProfileKind.Relaxed);
                 C(envOverride["MPFEVER_SDUMP"] == "1" && envOverride["MPFEVER_VEH_LIGHT"] == null && envOverride["MPFEVER_STEPSDIGEST"] == "0",
                     "ApplySwiftEnv respects manual overrides");
                 Environment.SetEnvironmentVariable("MPFEVER_VEH_LIGHT", null);
 
                 // 1e. No-op when isAutotest=true
                 var envAuto = new System.Collections.Specialized.StringDictionary();
-                GameLink.ApplySwiftEnv(envAuto, true, SwiftProfileKind.Swift);
+                SwiftProfiles.ApplyEnv(envAuto, true, SwiftProfileKind.Swift);
                 C(envAuto.Count == 0, "ApplySwiftEnv is a no-op when isAutotest=true");
 
                 // 1f. Legacy MPFEVER_PRIVATE_FAST=0 -> Vanilla, MPFEVER_SWIFT_PROFILE precedence

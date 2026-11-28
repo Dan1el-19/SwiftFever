@@ -154,6 +154,11 @@ namespace MPFever
 
     sealed partial class MainForm : Form
     {
+        static MainForm()
+        {
+            GameLink.SwiftProfileReader = () => SwiftProfiles.GetSpec(SwiftProfiles.Current()).Key;
+        }
+
         public const string Version = "0.9.7.1";
         /// <summary>Developer mode (MPFever.exe --dev): local two-game test and determinism test buttons.</summary>
         public static bool Dev;
@@ -4999,10 +5004,9 @@ namespace MPFever
             long at = FutureStamp();
             // (0.8.17, #395: see PauseStamp)
             { long? cur; int sp; lock (sessionGate) { cur = pauseAt; sp = speed; } at = PauseStamp(at, cur, sp, RoundUpToStep(MaxClock()), Environment.GetEnvironmentVariable("MPFEVER_PAUSESTANDING") != "0"); }
+            lock (sessionGate) { pauseAt = at; if (speedAt.HasValue && speedAt.Value >= at) speedAt = null; }
             lock (sessionGate)
             {
-                pauseAt = at;
-                if (speedAt.HasValue && speedAt.Value >= at) speedAt = null;
                 lastSpeedBy = FormatSpeedActor(who);
                 lastSpeedVal = 0;
                 lastSpeedSeq++;
@@ -6493,9 +6497,13 @@ namespace MPFever
 
         static string MemText(long privateMb)
         {
-            string ram = TryGetSystemRamMb(out long availMb, out long totalMb)
-                ? "RAM free " + availMb + " of " + totalMb + " MB"
-                : "RAM free ?";
+            string ram = "RAM free ?";
+            try
+            {
+                var m = new MemStatusEx { Length = (uint)System.Runtime.InteropServices.Marshal.SizeOf(typeof(MemStatusEx)) };
+                if (GlobalMemoryStatusEx(ref m)) ram = "RAM free " + (m.AvailPhys >> 20) + " of " + (m.TotalPhys >> 20) + " MB";
+            }
+            catch { }
             return "launcher " + privateMb + " MB private, " + ram;
         }
 

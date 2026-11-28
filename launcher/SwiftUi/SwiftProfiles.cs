@@ -126,6 +126,13 @@ namespace MPFever
             return Resolve(env, legacy, saved);
         }
 
+        public static void ApplyEnv(System.Collections.Specialized.StringDictionary env, bool isAutotest, SwiftProfileKind? overrideProfile = null)
+        {
+            GameLink.SwiftProfileReader = () => GetSpec(Current()).Key;
+            string key = overrideProfile.HasValue ? GetSpec(overrideProfile.Value).Key : GetSpec(Current()).Key;
+            GameLink.ApplySwiftEnv(env, isAutotest, key);
+        }
+
         public static string UiHeading()
         {
             if (L.Code == "pl") return "Profil wydajności SwiftFever";
