@@ -314,7 +314,7 @@ def main():
           and 'EnvKey = "MPFEVER_SWIFT_PROFILE"' in sp_cs)
     check("Core.cs applies Swift env defaults in Launch and exposes GetWorkingSetMb",
           "ApplySwiftEnv(psi.EnvironmentVariables," in core
-          and "ActiveSwiftProfile =>" in core
+          and "ActiveSwiftProfileKey" in core
           and "SwiftModeActive =>" in core
           and "internal long GetWorkingSetMb()" in core)
     check("Options.cs wires SwiftProfiles into SessionPayload, ModFile, and OptionsDialog",
