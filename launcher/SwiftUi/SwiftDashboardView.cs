@@ -21,7 +21,6 @@ namespace MPFever.SwiftUi
         readonly SwiftUiCallbacks cb;
         readonly ObservableCollection<SwiftLogEntry> logs = new ObservableCollection<SwiftLogEntry>();
         readonly Dictionary<uint, SolidColorBrush> brushCache = new Dictionary<uint, SolidColorBrush>();
-        bool suppressAutoLaunch;
 
         // Named XAML elements
         readonly TextBlock brandTitleTxt, versionTxt, roleTxt, subtitleTxt;
@@ -30,11 +29,11 @@ namespace MPFever.SwiftUi
         readonly Button launchBtn, startBtn, againBtn, pauseBtn, x1Btn, x2Btn, x4Btn;
         readonly Button settingsBtn, langBtn, checkNowBtn, folderBtn, copyBtn, clearBtn, reportBtn;
         readonly Button authorLinkBtn, baseAuthorLinkBtn;
-        readonly Border speedPill, guideBanner, syncCard, statusPill;
+        readonly Border rolePill, speedPill, guidePill, syncCard, syncDotPill, statusPill;
+        readonly Grid actionSubRow;
         readonly TextBlock guideTxt, playersTitle, playersVal, playersSub, speedTitle, speedVal, speedSub;
         readonly TextBlock actionsTitle, actionsVal, actionsSub, syncTitle, syncVal, syncSub;
         readonly TextBlock logTitleTxt, statusTxt, gamePathTxt;
-        readonly CheckBox autoLaunchChk;
         readonly ListBox logList;
 
         public SwiftDashboardView(SwiftUiCallbacks callbacks)
@@ -50,6 +49,7 @@ namespace MPFever.SwiftUi
 
             brandTitleTxt = Find<TextBlock>("BrandTitleTxt");
             versionTxt = Find<TextBlock>("VersionTxt");
+            rolePill = Find<Border>("RolePill");
             roleTxt = Find<TextBlock>("RoleTxt");
             roleDot = Find<Ellipse>("RoleDot");
             subtitleTxt = Find<TextBlock>("SubtitleTxt");
@@ -66,10 +66,10 @@ namespace MPFever.SwiftUi
             settingsBtn = Find<Button>("SettingsBtn");
             langBtn = Find<Button>("LangBtn");
 
-            guideBanner = Find<Border>("GuideBanner");
+            actionSubRow = Find<Grid>("ActionSubRow");
+            guidePill = Find<Border>("GuidePill");
             guideDot = Find<Ellipse>("GuideDot");
             guideTxt = Find<TextBlock>("GuideTxt");
-            autoLaunchChk = Find<CheckBox>("AutoLaunchChk");
 
             playersDot = Find<Ellipse>("PlayersDot");
             playersTitle = Find<TextBlock>("PlayersTitle");
@@ -87,6 +87,7 @@ namespace MPFever.SwiftUi
             actionsSub = Find<TextBlock>("ActionsSub");
 
             syncCard = Find<Border>("SyncCard");
+            syncDotPill = Find<Border>("SyncDotPill");
             syncDot = Find<Ellipse>("SyncDot");
             syncTitle = Find<TextBlock>("SyncTitle");
             syncVal = Find<TextBlock>("SyncVal");
@@ -120,8 +121,6 @@ namespace MPFever.SwiftUi
             x4Btn.Click += (s, e) => cb.SetSpeed?.Invoke(4);
             settingsBtn.Click += (s, e) => cb.OpenSettings?.Invoke();
             langBtn.Click += (s, e) => OpenLanguageMenu();
-            autoLaunchChk.Checked += (s, e) => { if (!suppressAutoLaunch) cb.SetAutoLaunch?.Invoke(true); };
-            autoLaunchChk.Unchecked += (s, e) => { if (!suppressAutoLaunch) cb.SetAutoLaunch?.Invoke(false); };
             checkNowBtn.Click += (s, e) => cb.CheckNow?.Invoke();
             folderBtn.Click += (s, e) => cb.OpenLogsFolder?.Invoke();
             copyBtn.Click += (s, e) => CopyLogs();
@@ -175,11 +174,19 @@ namespace MPFever.SwiftUi
         {
             SetText(brandTitleTxt, s.BrandName);
             SetText(subtitleTxt, s.Subtitle);
-            SetText(versionTxt, s.Version);
-            SetText(roleTxt, s.RoleText);
-            var roleBrush = ToBrush(s.RoleColor);
-            roleDot.Fill = roleBrush;
-            roleTxt.Foreground = roleBrush;
+            string ver = string.IsNullOrEmpty(s.Version) ? "" : (s.Version.StartsWith("v", StringComparison.OrdinalIgnoreCase) ? s.Version : "v" + s.Version);
+            SetText(versionTxt, ver);
+
+            bool hasRole = !string.IsNullOrWhiteSpace(s.RoleText);
+            rolePill.Visibility = hasRole ? Visibility.Visible : Visibility.Collapsed;
+            if (hasRole)
+            {
+                SetText(roleTxt, s.RoleText);
+                var roleBrush = ToBrush(s.RoleColor);
+                roleDot.Fill = roleBrush;
+                roleTxt.Foreground = roleBrush;
+                rolePill.Background = ToBrush(System.Drawing.Color.FromArgb(42, s.RoleColor.R, s.RoleColor.G, s.RoleColor.B));
+            }
 
             busyBar.Visibility = s.ShowBusy ? Visibility.Visible : Visibility.Collapsed;
             SetBtn(launchBtn, s.ShowLaunch, s.LaunchEnabled, s.LaunchText);
@@ -197,32 +204,27 @@ namespace MPFever.SwiftUi
             SetBtn(settingsBtn, true, true, s.SettingsText);
             SetBtn(langBtn, true, true, s.LanguageText);
 
-            guideBanner.Visibility = s.ShowGuide ? Visibility.Visible : Visibility.Collapsed;
+            actionSubRow.Visibility = s.ShowGuide ? Visibility.Visible : Visibility.Collapsed;
+            guidePill.Visibility = s.ShowGuide ? Visibility.Visible : Visibility.Collapsed;
             if (s.ShowGuide)
             {
                 guideDot.Fill = ToBrush(s.GuideDotColor);
                 SetText(guideTxt, s.GuideText);
-                autoLaunchChk.Visibility = s.ShowAutoLaunch ? Visibility.Visible : Visibility.Collapsed;
-                if (s.ShowAutoLaunch)
-                {
-                    if (!Equals(autoLaunchChk.Content, s.AutoLaunchText)) autoLaunchChk.Content = s.AutoLaunchText;
-                    if (autoLaunchChk.IsChecked != s.AutoLaunchChecked)
-                    {
-                        suppressAutoLaunch = true;
-                        autoLaunchChk.IsChecked = s.AutoLaunchChecked;
-                        suppressAutoLaunch = false;
-                    }
-                }
             }
 
             ApplyTile(playersDot, playersTitle, playersVal, playersSub, s.Players);
             ApplyTile(speedDot, speedTitle, speedVal, speedSub, s.Speed);
             ApplyTile(actionsDot, actionsTitle, actionsVal, actionsSub, s.Actions);
             ApplyTile(syncDot, syncTitle, syncVal, syncSub, s.Sync);
-            var sb = s.Sync.DotColor == System.Drawing.Color.Empty
-                ? System.Drawing.Color.FromArgb(255, 38, 59, 94)
-                : System.Drawing.Color.FromArgb(110, s.Sync.DotColor.R, s.Sync.DotColor.G, s.Sync.DotColor.B);
-            syncCard.BorderBrush = ToBrush(sb);
+
+            var sd = s.Sync.DotColor;
+            bool syncActive = sd != System.Drawing.Color.Empty && sd.ToArgb() != Theme.Faint.ToArgb();
+            syncDotPill.Background = syncActive
+                ? ToBrush(System.Drawing.Color.FromArgb(46, sd.R, sd.G, sd.B))
+                : ToBrush(System.Drawing.Color.FromArgb(255, 32, 42, 61));
+            syncCard.BorderBrush = syncActive
+                ? ToBrush(System.Drawing.Color.FromArgb(80, sd.R, sd.G, sd.B))
+                : Brushes.Transparent;
             SetBtn(checkNowBtn, s.ShowCheckNow, s.CheckNowEnabled, s.CheckNowText);
 
             SetText(logTitleTxt, (s.LogTitle ?? "").ToUpperInvariant());
