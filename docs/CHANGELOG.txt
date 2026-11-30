@@ -1,6 +1,11 @@
 MPFever - Changelog
 ===================
 
+0.9.7.4 - 2026-11-30: SwiftFever update
+  - feat(rejoin): add DPAPI saved join passwords and 1-click main-menu rejoin
+  - docs: update README with actual SwiftFever features and flags
+  - ci: run upstream sync daily at 18:00 UTC
+
 0.9.7.3 - 2026-11-28: SwiftFever update
   - fix(hud): remove Speed Toast overlay and add Build-Safe auto-resume on editor exit/apply
   - fix(hud): detect native proposals/module editor in Build-Safe Pause and compact Speed Toast pill
