@@ -2,7 +2,7 @@ name: SwiftFever Upstream Sync
 
 on:
   schedule:
-    - cron: "0 */6 * * *"
+    - cron: "0 18 * * *"
   workflow_dispatch:
     inputs:
       publish_mode:
