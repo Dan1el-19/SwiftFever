@@ -133,7 +133,7 @@ def test_workflow_structure() -> None:
 
     for required in (
         "name: SwiftFever Upstream Sync",
-        'cron: "0 */6 * * *"',
+        'cron: "0 18 * * *"',
         "publish_mode:",
         "pr_or_draft",
         "auto_release",

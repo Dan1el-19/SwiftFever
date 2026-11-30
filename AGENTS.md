@@ -28,5 +28,5 @@ Keep SwiftFever customizations isolated so upstream rebases stay clean:
   - Options: explicit version (`python3 tools/swiftfever_release.py 0.9.8.1`), `-m "summary"`, `--dry-run`, `--no-push`, `--files-only`.
 - **1-click GitHub UI release:** **Actions → SwiftFever Release → Run workflow** (`bump: auto` bumps, commits, tags, builds, tests, and publishes automatically; `bump: none` builds & publishes the current version).
 - **Automated upstream sync:**
-  - `.github/workflows/swiftfever-upstream-sync.yml` runs every 6 hours (`0 */6 * * *`) or on demand (`workflow_dispatch` with `publish_mode`: `pr_or_draft` | `auto_release`).
+  - `.github/workflows/swiftfever-upstream-sync.yml` runs once a day (`0 18 * * *`, 18:00 UTC) or on demand (`workflow_dispatch` with `publish_mode`: `pr_or_draft` | `auto_release`).
   - It fetches `dkdknight/MPFever` (`main`), performs a trial rebase onto `swift`, and either opens/updates an `upstream-sync` GitHub Issue on conflicts (leaving `swift` untouched) or uses `tools/swiftfever_sync.py` to compute the next 4-part version, verify `build.bat` + tests on Windows, and publish either a PR + Draft Release (`pr_or_draft`) or a live `swift` release (`auto_release`).
