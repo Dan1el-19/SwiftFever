@@ -2858,6 +2858,7 @@ owhere-" + Guid.NewGuid().ToString("N")) == null, "  no folder: none");
                 var afterRemove = SwiftRecentHosts.Remove("10.0.0.3:28090");
                 C(afterRemove.Count == 4 && afterRemove.All(h => h.Address != "10.0.0.3:28090"),
                     "SwiftRecentHosts.Remove deletes matching host");
+                ok &= SwiftJoinSecrets.RunSelfTest();
             }
             finally
             {

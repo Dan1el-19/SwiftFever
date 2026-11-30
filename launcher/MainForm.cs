@@ -2307,6 +2307,7 @@ namespace MPFever
                 };
                 // (0.6) the public games: the list's state, the arrivals waiting for the host, the ban list (PublicGames.cs)
                 try { PublicMenuState(ms); } catch (Exception e) { Log.W("public game: " + e.Message); }
+                try { SwiftMenuState(ms); } catch (Exception e) { Log.W("swift menu: " + e.Message); }
                 menuGame.WriteMenuState(ms);
             }
             catch (Exception e) { Log.W("menu_state: " + e.Message); }
@@ -2440,6 +2441,7 @@ namespace MPFever
                     {
                         bool first = lastMenuReq == null && File.GetLastWriteTimeUtc(Path.Combine(menuGame.Dir, "menu_req.txt")) < DateTime.UtcNow.AddSeconds(-30);
                         lastMenuReq = req[0];
+                        SwiftScrubMenuReqPassword(req);
                         if (!first) OnMenuRequest(req[1], req[2], req[3], req.Length > 4 ? req[4] : "");
                     }
                     if (joinPending && started && !resyncing)
@@ -2466,6 +2468,7 @@ namespace MPFever
             if (server != null) { ServerMenuRequest(cmd); return; }
             // (0.6) the public games: the game's name, the host's answer to an arrival, kick, ban (PublicGames.cs)
             if (PublicMenuRequest(cmd, arg)) return;
+            if (SwiftMenuRequest(cmd, arg, name, option)) return;
             // the name typed in the MPFever window is kept for next time and shown in the launcher window (the other
             // requests do not send one)
             if (cmd == "host" || cmd == "join")
@@ -2476,6 +2479,7 @@ namespace MPFever
             if (cmd == "host")
             {
                 if (hostGame != null || clients.Count > 0) return;
+                SwiftOnHostStarted();
                 // the host's choice: everybody plays one company ("shared") or each player has its own ("separate")
                 if (Environment.GetEnvironmentVariable("MPFEVER_COMPANIES") == null) companyMode = option == "separate" ? "separate" : "shared";
                 Log.W(F("Mode des entreprises : {0}", "Company mode: {0}", companyMode));
@@ -2601,7 +2605,7 @@ namespace MPFever
                 menuGame.SetIdentity(name, "client");
                 menuPhase = "connecting"; menuText = F("Connexion à {0}...", "Connecting to {0}...", NetAddr.First(host, port)); MenuStatus();
                 // (option: the password of a dedicated server, typed in the MPFever window)
-                try { StartClient(name, host, port, false, menuGame, string.IsNullOrEmpty(option) ? null : option); }
+                try { StartClient(name, host, port, false, menuGame, SwiftResolveJoinPassword(host, port, option)); }
                 catch (Exception e)
                 {
                     clients.Clear();
@@ -3052,6 +3056,7 @@ namespace MPFever
             lock (modIssues) modIssues.Clear();
             lock (dlcIssues) dlcIssues.Clear();
             joinedAddr = null;
+            SwiftResetSession();
             remoteAddress = null;
             if (steamConnect != null) { steamConnect = null; SteamCtl("clear", null); }
             if (menuGame != null)
@@ -4132,6 +4137,7 @@ namespace MPFever
                     Log.Err(text);
                     ClientStatus("denied", 0);
                     game.AppendChat(0, UnixNow(), "msg", "MPFever", text);
+                    SwiftOnJoinDenied(host, port, d);
                     if (menuMode) { menuPhase = "error"; menuText = text; MenuStatus(); }
                 };
                 // (0.6) the host lets every arrival in by hand: the page says so until it answers
@@ -4290,6 +4296,7 @@ namespace MPFever
                         if (w.TryGetValue("dlcs", out var dv0) && dv0 is string ds0) CheckHostDlcs(ds0, client, name);
                         if (w.TryGetValue("gbuild", out var gb0) && gb0 is string gbs0) CheckHostBuild(gbs0, client, name);
                         if (w.TryGetValue("sid", out var sv) && sv is string ss && SteamNet.IsSteamId("steam:" + ss, out _)) hostSid = ss;
+                        SwiftOnJoinAccepted(host, Targets(), port, password);
                         var run = w.TryGetValue("run", out var rv) && rv is string rs ? rs : "";
                         string have = "{[\"id\"]=0}";
                         lock (resyncParts)
@@ -4326,6 +4333,7 @@ namespace MPFever
                             // (0.7.10, the user 2026-11-08: « je souhaite que la page du salon s'ouvre systématiquement ») every join of
                             // a game already running shows its mods and DLCs first, the same ones too; a player who accepted already
                             // (back after a cut, the same game) is not asked again. MPFEVER_REVIEWALWAYS=0: only when something differs
+                            if (SwiftConsumeQuickRejoin(review)) reviewAccepted = key;
                             bool always = Environment.GetEnvironmentVariable("MPFEVER_REVIEWALWAYS") != "0";
                             if (review && (always || !JoinReviewClear()) && reviewAccepted != key)
                             {

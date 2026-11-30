@@ -1270,13 +1270,14 @@ local function setup()
 			opened:set(true)
 			if st0.phase == "ingame" or st0.phase == "hosting" then
 				left:set(true)
-				request("leave", "", st0.name or "")
+				if not pp.skipInitialLeave then request("leave", "", st0.name or "") end
 				st0.phase = "idle"
 				st0.text = ""
 			end
 		end
-		local tab = react.useState("host")
-		local saves = react.useStateLazy(listSaves)
+		local initTab = (SF and (pp.initialTab or (st0.sfLastTab == "join" and "join" or nil))) or "host"
+		local tab = react.useState(initTab)
+		local saves = react.useStateLazy(function() return initTab == "host" and listSaves() or nil end)
 		local filter = react.useState("")
 		local showResync = react.useState(os.getenv("MPFEVER_MENU_RESYNC") == "1")
 		local defaultName = st0.name
@@ -1298,8 +1299,9 @@ local function setup()
 			log("company colour " .. i .. " asked")
 		end
 		local colorAsked = react.useRef(false)
-		local addr = react.useState(st0.addr or "")
+		local addr = react.useState((SF and pp.initialAddr and pp.initialAddr ~= "") and pp.initialAddr or (st0.addr or ""))
 		local password = react.useState("")            -- joining: the password of a dedicated server (none: empty)
+		local pwGen = react.useState(0)
 		local state = react.useState(st0)
 		-- (the host's lobby, one company per player: the game's rules shown, 0.5.14; MPFEVER_MENU_RULES=1: shown at first, tests)
 		local rulesOpen = react.useState(os.getenv("MPFEVER_MENU_RULES") == "1")
@@ -1353,7 +1355,11 @@ local function setup()
 		-- header: the two tabs, then the player's name ------------------------------------------------------------
 		local function tabButton(id, label, iconPath)
 			-- (the public servers' tab asks MPFever.exe to read the list again at once)
-			return button(label, function() tab:set(id); if id == "servers" then request("servers") end end, { primary = tab:old() == id, enabled = not busy, icon = iconPath, font = "font-scale-title-3" })
+			return button(label, function()
+				if id == "host" and saves:old() == nil then saves:set(listSaves()) end
+				tab:set(id)
+				if id == "servers" then request("servers") end
+			end, { primary = tab:old() == id, enabled = not busy, icon = iconPath, font = "font-scale-title-3" })
 		end
 		local header = {
 			tabButton("host", T("Héberger une partie", "Host a game"), "::/gui/menu/icons/list.tga"),
@@ -1402,7 +1408,7 @@ local function setup()
 			}
 			local lobbySave
 			if isHost and st.lobbySave then
-				for _, s in ipairs(saves:old()) do if s.saveName == st.lobbySave then lobbySave = s end end
+				for _, s in ipairs(saves:old() or {}) do if s.saveName == st.lobbySave then lobbySave = s end end
 			end
 			local right = {}
 			-- (one company per player) beside the smaller picture: the company colour, the host's bankruptcy rule; under it: the
@@ -2173,8 +2179,8 @@ local function setup()
 			local list = {}
 			local f = (filter:old() or ""):lower()
 			local nResync = 0
-			for _, s in ipairs(saves:old()) do if isResyncSave(s.saveName) then nResync = nResync + 1 end end
-			for _, s in ipairs(saves:old()) do
+			for _, s in ipairs(saves:old() or {}) do if isResyncSave(s.saveName) then nResync = nResync + 1 end end
+			for _, s in ipairs(saves:old() or {}) do
 				if (f == "" or tostring(s.saveName):lower():find(f, 1, true)) and (showResync:old() or not isResyncSave(s.saveName)) then
 					list[#list + 1] = SaveTile{
 						meta = { localKey = "save-" .. tostring(s.saveName) },
@@ -2231,7 +2237,7 @@ local function setup()
 				body[#body + 1] = gap(1, 6)
 			end
 			if #list == 0 then
-				body[#body + 1] = box(H, { text(#saves:old() == 0 and (newGame.on and T("Aucune sauvegarde trouvée : créez une nouvelle partie avec le bouton « Nouvelle partie… », MPFever l'enregistre et ouvre son salon.", "No savegame found: create a new game with the « New game… » button, MPFever saves it and opens its lobby.")
+				body[#body + 1] = box(H, { text(#(saves:old() or {}) == 0 and (newGame.on and T("Aucune sauvegarde trouvée : créez une nouvelle partie avec le bouton « Nouvelle partie… », MPFever l'enregistre et ouvre son salon.", "No savegame found: create a new game with the « New game… » button, MPFever saves it and opens its lobby.")
 						or T("Aucune sauvegarde trouvée. Lancez une partie en solo et sauvegardez-la pour pouvoir l'héberger.", "No savegame found. Start a single-player game and save it to host it."))
 					or T("Aucune sauvegarde ne correspond au filtre.", "No savegame matches the filter."), "font-scale-title-4", PAGE_W - 40) }, nil, { padding = { 24, 12, 24, 12 } })
 			else
@@ -2286,7 +2292,10 @@ local function setup()
 						hfill(),
 						-- (a password: the « Join » tab with the address filled in, where the password is typed)
 						button(T("Rejoindre", "Join"), function()
-							if sPw == "1" then addr:set(sAddr); tab:set("join")
+							if sPw == "1" then
+								addr:set(sAddr)
+								if SF then password:set(""); pwGen:set(pwGen:old() + 1) end
+								tab:set("join")
 							else request("join", sAddr, playerName(), "") end
 						end, { primary = true, enabled = sameVersion and not busy, icon = "::/gui/menu/icons/menu_play.tga", font = "font-scale-title-3" }),
 					}, nil, { padding = { 8, 12, 8, 12 } })
@@ -2324,7 +2333,28 @@ local function setup()
 					gap(1, 14),
 					text(T("Mot de passe", "Password"), "font-scale-title-4"),
 					gap(1, 4),
-					input(password:old(), T("seulement si le serveur en a un", "only if the server has one"), function(v) password:set(v) end, formW - 20),
+					(SF and SF.renderJoinPasswordRow) and SF.renderJoinPasswordRow({
+						builtin = builtin,
+						style = style,
+						box = box,
+						gap = gap,
+						button = button,
+						H = H,
+						formW = formW,
+						addr = addr:old(),
+						password = password:old(),
+						pwGen = pwGen:old(),
+						savedHosts = st.sfSavedPwHosts or "",
+						langCode = LANGCODE,
+						busy = busy,
+						defaultPlaceholder = T("seulement si le serveur en a un", "only if the server has one"),
+						onTyping = function(v) password:set(v) end,
+						onForget = function()
+							password:set("")
+							pwGen:set(pwGen:old() + 1)
+							request("sf_forgetpw", addr:old(), playerName())
+						end,
+					}) or input(password:old(), T("seulement si le serveur en a un", "only if the server has one"), function(v) password:set(v) end, formW - 20),
 					gap(1, 20),
 					button(T("Rejoindre", "Join"), join, { primary = true, enabled = canJoin, icon = "::/gui/menu/icons/menu_play.tga", font = "font-scale-title-3" }),
 					vfill(),
@@ -2377,6 +2407,11 @@ local function setup()
 	MPPage = react.RegisterRecipe("MPFeverMainPage", function(p)
 		local showMP = react.useState(os.getenv("MPFEVER_MENU_OPEN") ~= nil)
 		local visited = react.useRef(false)
+		local openOpts = react.useRef(nil)
+		local sfMeta = react.useStateLazy(function()
+			local s0 = readState()
+			return { addr = s0.sfRejoinAddr or "", hasPw = s0.sfRejoinHasPw == "1", lang = s0.lang or LANGCODE, name = s0.name or "" }
+		end)
 		-- the main menu shows: MPFever.exe ends a session the player left this way without opening the MPFever page (a new
 		-- game started from here then ran in the old session). Test mode (MPFEVER_MENU_OPEN): the page opens by itself.
 		react.onMount(function()
@@ -2469,7 +2504,8 @@ local function setup()
 		-- already "review" as the main menu showed (a join from the command line or a Steam invitation is faster than the menu)
 		local reviewShown = react.useRef(false)
 		react.onStepTimer(function()
-			local phase = readState().phase
+			local s = readState()
+			local phase = s.phase
 			local was = lastPhase:get()
 			lastPhase:set(phase)
 			local review = phase == "review" and not reviewShown:get()
@@ -2478,17 +2514,33 @@ local function setup()
 				if phase == "review" then reviewShown:set(true) end
 				log("phase " .. tostring(phase) .. ": opening the MPFever page")
 				for id, close in pairs(noticeClose) do noticeClose[id] = nil; pcall(close) end
+				openOpts:set(nil)
 				showMP:set(true)
+			end
+			if SF then
+				if s.lang and s.lang ~= "" and s.lang ~= LANGCODE then loadLang() end
+				local rAddr, rHasPw, rLang, rName = s.sfRejoinAddr or "", s.sfRejoinHasPw == "1", LANGCODE, s.name or ""
+				local cur = sfMeta:old()
+				if not cur or cur.addr ~= rAddr or cur.hasPw ~= rHasPw or cur.lang ~= rLang or cur.name ~= rName then
+					sfMeta:set({ addr = rAddr, hasPw = rHasPw, lang = rLang, name = rName })
+				end
 			end
 		end, 0.5)
 
 		-- (inside the menu's box layout a page must be a layout, as below)
 		if showMP:old() then
 			visited:set(true)
+			local opts = openOpts:get()
 			return builtin.FloatingLayout{
 				children = {
 					builtin.FloatingLayoutChild{ h = -1, v = -1, item = builtin.Component{ layout = builtin.BoxLayout{ children = {
-						MPFeverPage{ commonParams = p.commonParams, back = function() showMP:set(false) end },
+						MPFeverPage{
+							commonParams = p.commonParams,
+							initialTab = opts and opts.initialTab or nil,
+							initialAddr = opts and opts.initialAddr or nil,
+							skipInitialLeave = opts and opts.skipInitialLeave or nil,
+							back = function() openOpts:set(nil); showMP:set(false) end,
+						},
 					} } } },
 				},
 			}
@@ -2498,6 +2550,15 @@ local function setup()
 			log("multiplayer card clicked")
 			-- (the release notes window would stay over the page)
 			for id, close in pairs(noticeClose) do noticeClose[id] = nil; pcall(close) end
+			openOpts:set(nil)
+			showMP:set(true)
+		end
+		local function rejoin()
+			log("rejoin bar clicked")
+			for id, close in pairs(noticeClose) do noticeClose[id] = nil; pcall(close) end
+			local meta = sfMeta:old() or {}
+			request("sf_rejoin", meta.addr or "", meta.name or "")
+			openOpts:set({ initialTab = "join", initialAddr = meta.addr or "", skipInitialLeave = true })
 			showMP:set(true)
 		end
 		-- back from the MPFever page: the main page shows again without its release notes
@@ -2524,11 +2585,25 @@ local function setup()
 		local okD, dlc = pcall(function() return p.commonParams.getDLCModState() end)
 		local place = cardPlace(os.getenv("MPFEVER_MENUCARD"), okD and type(dlc) == "table" and dlc.hasDeluxeDLC and true or false)
 		-- inside the menu's box layout a page must be a layout: the original page fills it, the card floats over it
+		local menuChildren = {
+			builtin.FloatingLayoutChild{ h = -1, v = -1, item = builtin.Component{ mouseTransparent = true, layout = builtin.BoxLayout{ children = { _react.originalRecipeFn[mainId](mainParams) } } } },
+			builtin.FloatingLayoutChild{ h = place.h, v = place.v, item = builtin.Component{ mouseTransparent = true, meta = { styleSheet = style{ padding = place.padding } }, layout = builtin.BoxLayout{ children = { card } } } },
+		}
+		if SF and SF.renderRejoinBar and (sfMeta:old() and sfMeta:old().addr or "") ~= "" then
+			local bar = SF.renderRejoinBar({
+				builtin = builtin,
+				style = style,
+				how = os.getenv("MPFEVER_MENUCARD"),
+				deluxe = okD and type(dlc) == "table" and dlc.hasDeluxeDLC and true or false,
+				addr = sfMeta:old().addr,
+				hasPw = sfMeta:old().hasPw,
+				langCode = LANGCODE,
+				onClick = rejoin,
+			})
+			if bar then menuChildren[#menuChildren + 1] = bar end
+		end
 		return builtin.FloatingLayout{
-			children = {
-				builtin.FloatingLayoutChild{ h = -1, v = -1, item = builtin.Component{ mouseTransparent = true, layout = builtin.BoxLayout{ children = { _react.originalRecipeFn[mainId](mainParams) } } } },
-				builtin.FloatingLayoutChild{ h = place.h, v = place.v, item = builtin.Component{ mouseTransparent = true, meta = { styleSheet = style{ padding = place.padding } }, layout = builtin.BoxLayout{ children = { card } } } },
-			},
+			children = menuChildren,
 		}
 	end)
 end

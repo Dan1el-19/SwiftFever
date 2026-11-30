@@ -1284,4 +1284,210 @@ function SF.applySession(U, C, deps)
 	end
 end
 
+-- Main-menu rejoin bar & saved-password row helpers (used by mpfever_menu.lua when SwiftUI is enabled)
+local MENU_TEXTS = {
+	rejoin = {
+		pl = "Wznów",
+		fr = "Rejoindre",
+		en = "Rejoin",
+	},
+	rejoin_tip = {
+		pl = "Połącz ponownie jednym kliknięciem z: %s",
+		fr = "Rejoindre en un clic : %s",
+		en = "1-click rejoin to: %s",
+	},
+	rejoin_tip_pw = {
+		pl = "Połącz ponownie jednym kliknięciem z: %s (zapisane hasło)",
+		fr = "Rejoindre en un clic : %s (mot de passe enregistré)",
+		en = "1-click rejoin to: %s (saved password)",
+	},
+	saved_pw_placeholder = {
+		pl = "Zapisane hasło — zostaw puste lub wpisz nowe",
+		fr = "Mot de passe enregistré — laissez vide ou saisissez-en un nouveau",
+		en = "Saved password — leave blank or type a new one",
+	},
+	forget_pw = {
+		pl = "Zapomnij",
+		fr = "Oublier",
+		en = "Forget",
+	},
+	forget_pw_tip = {
+		pl = "Usuń zapisane hasło dla tego adresu",
+		fr = "Supprimer le mot de passe enregistré pour cette adresse",
+		en = "Remove the saved password for this address",
+	},
+}
+
+function SF.menuText(langCode, key)
+	local entry = MENU_TEXTS[key]
+	if not entry then return tostring(key or "") end
+	local lc = type(langCode) == "string" and langCode:lower():sub(1, 2) or "en"
+	return entry[lc] or entry.en or ""
+end
+
+function SF.shortAddr(addr, maxLen)
+	if type(addr) ~= "string" or addr == "" then return "" end
+	local first, nonSteam
+	for tok in addr:gmatch("[^,%s;]+") do
+		if not first then first = tok end
+		if not nonSteam and tok:lower():sub(1, 6) ~= "steam:" then
+			nonSteam = tok
+			break
+		end
+	end
+	local pick = nonSteam or first
+	if not pick or pick == "" then return "" end
+	pick = pick:gsub(":28090$", "")
+	local unbracketed = pick:match("^%[([^%]]+)%]$")
+	if unbracketed then pick = unbracketed end
+	local limit = tonumber(maxLen) or 20
+	if limit < 1 then limit = 1 end
+	if #pick > limit then
+		pick = pick:sub(1, math.max(0, limit - 1)) .. "…"
+	end
+	return pick
+end
+
+function SF.normalizeToken(tok, defaultPort)
+	if type(tok) ~= "string" then return "" end
+	tok = tok:match("^%s*(.-)%s*$"):lower()
+	if tok == "" then return "" end
+	if tok:match("^steam:%d+$") then return tok end
+	local dp = tonumber(defaultPort) or 28090
+	local function normalizeIpv6(host)
+		local out = {}
+		for seg in (host .. ":"):gmatch("([^:]*):") do
+			if seg ~= "" and seg:match("^%x+$") then
+				seg = seg:gsub("^0+(%x)", "%1")
+			end
+			out[#out + 1] = seg
+		end
+		return table.concat(out, ":")
+	end
+	if tok:sub(1, 1) == "[" then
+		local host, rest = tok:match("^%[([^%]]+)%](.*)$")
+		if host then
+			if host:find(":", 1, true) then host = normalizeIpv6(host) end
+			local pStr = rest:match(":(%d+)$")
+			local p = pStr and tonumber(pStr)
+			local port = (p and p >= 1 and p <= 65535) and p or dp
+			return "[" .. host .. "]:" .. tostring(port)
+		end
+	end
+	local _, colons = tok:gsub(":", ":")
+	if colons >= 2 then
+		return "[" .. normalizeIpv6(tok) .. "]:" .. tostring(dp)
+	end
+	local host, pStr = tok:match("^([^:]+):(%d+)$")
+	local p = pStr and tonumber(pStr)
+	if host and p and p >= 1 and p <= 65535 then
+		return host .. ":" .. tostring(p)
+	end
+	return tok .. ":" .. tostring(dp)
+end
+
+function SF.hasSavedPassword(addr, savedHostsCsv, defaultPort)
+	if type(addr) ~= "string" or addr == "" or type(savedHostsCsv) ~= "string" or savedHostsCsv == "" then
+		return false
+	end
+	local set = {}
+	local any = false
+	for tok in savedHostsCsv:gmatch("[^,%s;]+") do
+		local norm = SF.normalizeToken(tok, defaultPort)
+		if norm ~= "" then
+			set[norm] = true
+			any = true
+		end
+	end
+	if not any then return false end
+	for tok in addr:gmatch("[^,%s;]+") do
+		local norm = SF.normalizeToken(tok, defaultPort)
+		if norm ~= "" and set[norm] then return true end
+	end
+	return false
+end
+
+function SF.rejoinBarPlace(how, deluxe)
+	if how == "old" then
+		return { h = 0.0, v = 0.0, padding = { 96 + 191 + 5, 0, 0, 29 }, width = 316, height = 48 }
+	end
+	local ROWS_W, ROW_H, CARD_W, CARD_H, RH = 1205, 324, 316 + 10, 181 + 10, 48
+	local logo = deluxe and (-18 + 297.5 + 36) or (-18 + 272 + 28)
+	local below = (ROW_H - CARD_H) / 2
+	return {
+		h = 0.5, v = 0.5,
+		padding = { logo + ROW_H + below + CARD_H + 5, ROWS_W + CARD_W + 5, below - 5 - RH, 5 },
+		width = 316, height = RH,
+	}
+end
+
+function SF.renderRejoinBar(ctx)
+	if not SF.enabled() or type(ctx) ~= "table" or type(ctx.addr) ~= "string" or ctx.addr == "" then
+		return nil
+	end
+	local place = SF.rejoinBarPlace(ctx.how, ctx.deluxe)
+	local horiz = ctx.builtin.type and ctx.builtin.type.Orientation and ctx.builtin.type.Orientation.Horizontal or 0
+	local rowChildren = {}
+	if ctx.hasPw then
+		local imgProps = {
+			meta = { styleSheet = ctx.style{ size = { 16, 16 } } },
+			path = "::/gui/builtin/window/icons/lock.tga",
+		}
+		if ctx.builtin.type and ctx.builtin.type.ImageViewScaling then
+			imgProps.scaling = ctx.builtin.type.ImageViewScaling.AutoFit
+		end
+		rowChildren[#rowChildren + 1] = ctx.builtin.ImageView(imgProps)
+		rowChildren[#rowChildren + 1] = ctx.builtin.Component{ meta = { styleSheet = ctx.style{ size = { 6, 1 } } } }
+	end
+	rowChildren[#rowChildren + 1] = ctx.builtin.TextView{
+		meta = { class = "font-scale-body" },
+		text = "▶  " .. SF.menuText(ctx.langCode, "rejoin") .. " · " .. SF.shortAddr(ctx.addr, 20),
+	}
+	local inner = ctx.builtin.BoxLayout{ orientation = horiz, children = rowChildren }
+	local tip = string.format(SF.menuText(ctx.langCode, ctx.hasPw and "rejoin_tip_pw" or "rejoin_tip"), ctx.addr)
+	local btn = ctx.builtin.Button{
+		meta = { class = "primary", tooltip = tip, styleSheet = ctx.style{ size = { place.width, place.height } } },
+		content = ctx.builtin.Component{ layout = inner },
+		onClick = ctx.onClick,
+	}
+	return ctx.builtin.FloatingLayoutChild{
+		h = place.h,
+		v = place.v,
+		item = ctx.builtin.Component{
+			mouseTransparent = true,
+			meta = { styleSheet = ctx.style{ padding = place.padding } },
+			layout = ctx.builtin.BoxLayout{ children = { btn } },
+		},
+	}
+end
+
+function SF.renderJoinPasswordRow(ctx)
+	local hasSaved = SF.hasSavedPassword(ctx.addr, ctx.savedHosts)
+	local placeholder = hasSaved and SF.menuText(ctx.langCode, "saved_pw_placeholder") or ctx.defaultPlaceholder
+	local fieldW = hasSaved and (ctx.formW - 140) or (ctx.formW - 20)
+	local field = ctx.builtin.TextInputField{
+		meta = {
+			class = "font-scale-title-4",
+			localKey = "sf-join-pw-" .. tostring(ctx.pwGen or 0),
+			styleSheet = ctx.style{ size = { fieldW, 34 } },
+		},
+		placeholderText = placeholder,
+		value = ctx.password,
+		onTyping = ctx.onTyping,
+	}
+	if hasSaved then
+		return ctx.box(ctx.H, {
+			field,
+			ctx.gap(8, 1),
+			ctx.button(SF.menuText(ctx.langCode, "forget_pw"), ctx.onForget, {
+				enabled = not ctx.busy,
+				font = "font-scale-body",
+				size = { 112, 34 },
+				tooltip = SF.menuText(ctx.langCode, "forget_pw_tip"),
+			}),
+		})
+	end
+	return field
+end
+
 return SF
