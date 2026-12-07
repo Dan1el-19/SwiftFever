@@ -1,6 +1,17 @@
 MPFever - Changelog
 ===================
 
+0.9.9.1 - 2026-12-07: Sync with upstream MPFever 0.9.9
+  - 0.9.9 (in progress); roadmap: 0.9.8 released (#502 load split, #551, #521, #542, #509, #562)
+  - 0.9.8: changelog dated
+  - 0.9.8: relay stub Mods.NoteLaunch (#557 broke the relay builds); test_relaystubs098 checks every stubbed member; release notes and Discord drafts
+  - 0.9.8: translations of the load-split messages (#502); report test knows the load diagnostics
+  - 0.9.8: changelog and regressions rows (#502 load split, #521, #542, #551, #509, #562, #557, #531/#546, line tool)
+  - Merge branch 'fix098-f3-launcher' into rel098
+  - Merge branch 'fix098-f1-loaddiag' into rel098
+  - 0.9.8: a mod of the host's game installed while the player's game ran makes MPFever restart the game and join again before loading the host's game (#557, MPFEVER_NEWMODRESTART)
+  - ... and 16 more upstream commit(s).
+
 0.9.7.4 - 2026-11-30: SwiftFever update
   - feat(rejoin): add DPAPI saved join passwords and 1-click main-menu rejoin
   - docs: update README with actual SwiftFever features and flags
