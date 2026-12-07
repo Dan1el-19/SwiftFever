@@ -37,7 +37,7 @@ check(ext.rfind("if dump then", 0, write) > cons, "every dump still sorted and w
 check("SDUMP.n = SDUMP.n + 1" in ext[cons:write], "the dump's own counter still counts the ring (0.7.7: the check's number chooses the world's turn, see test_sdumpworldn077.py)")
 check("K.dumpCost = tDump + os.clock() - tWorld" in ext, "the dump's cost measured")
 h = src.find("local function simHash(")
-check("if K.dumpCost then costs.dump = K.dumpCost; K.dumpCost = nil end" in src[h:h + 9000], "and shown with the check's costs")
+check("if K.dumpCost then costs.dump = K.dumpCost; K.dumpCost = nil end" in src[h:src.find("\nend\n", h)], "and shown with the check's costs")
 # what the check compares does not depend on the dump
 parts_lines = [l for l in ext.splitlines() if "parts[" in l or "parts." in l]
 check(all("world" not in l and "dump" not in l for l in parts_lines), "no part of the check depends on the dump")
